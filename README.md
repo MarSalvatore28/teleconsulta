@@ -17,6 +17,7 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 **Para el paciente**
 - Abre el enlace, ve su cámara y un medidor del micrófono antes de entrar.
 - Escribe su nombre y espera a que lo admitan. La sala de espera le muestra su cámara, cuánto lleva esperando y qué pasa después. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
+- Al terminar ve con quién fue la consulta, cuánto duró y la fecha.
 - Puede usar el celular.
 
 **En la llamada, los dos**

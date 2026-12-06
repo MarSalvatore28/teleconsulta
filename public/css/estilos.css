@@ -128,6 +128,23 @@ a {
   outline: none;
 }
 
+::selection {
+  color: var(--tinta);
+  background: #ffe08a;
+}
+
+input,
+textarea {
+  caret-color: var(--azul);
+}
+
+.notas,
+.chat-mensajes,
+.panel-espera {
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde) transparent;
+}
+
 .solo-lector {
   position: absolute;
   width: 1px;
@@ -374,11 +391,21 @@ input[readonly] {
 }
 
 .aviso-privado {
+  position: relative;
   margin: 24px 0 0;
-  padding-left: 12px;
+  padding-left: 22px;
   font-size: var(--t4);
   color: var(--tinta-2);
-  border-left: 3px solid var(--acento);
+}
+
+.aviso-privado::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 10px;
+  height: 10px;
+  background: var(--acento);
 }
 
 .alerta {
@@ -386,7 +413,8 @@ input[readonly] {
   padding: 14px 16px;
   color: var(--tinta);
   background: var(--rojo-claro);
-  border-left: 4px solid var(--rojo);
+  border: 1.5px solid var(--rojo);
+  border-radius: 6px;
 }
 
 .alerta p:first-child {
@@ -618,7 +646,15 @@ body[data-vista="llamada"] .aviso {
 }
 
 .previa-contenido h1 {
+  margin-bottom: 10px;
+}
+
+.previa-contenido .contexto {
   margin-bottom: 32px;
+}
+
+.vista-previa:has(#previa-microfono:disabled) .prueba-audio {
+  display: none;
 }
 
 .prueba-audio {
@@ -676,9 +712,13 @@ body[data-vista="llamada"] .aviso {
 
 .estado-espera {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   color: var(--sobre-azul);
+}
+
+.estado-espera .pulso {
+  margin-top: 0.4em;
 }
 
 .pulso {
@@ -701,7 +741,7 @@ body[data-vista="llamada"] .aviso {
 }
 
 .espera-texto h1 {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .espera-mensaje {
@@ -785,6 +825,43 @@ body[data-vista="llamada"] .aviso {
   margin: 0;
 }
 
+.espera-sin-video {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  color: var(--sobre-noche);
+  background: var(--noche-2);
+}
+
+.espera-sin-video .icono {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 10px;
+}
+
+.espera-sin-video p {
+  margin: 0;
+}
+
+#espera-sin-video-texto {
+  font-size: var(--t2);
+  font-weight: 700;
+  color: #fff;
+}
+
+.espera-sin-video-ayuda {
+  max-width: 34ch;
+}
+
+.espera-video:has(> #espera-sin-video:not([hidden])) figcaption {
+  display: none;
+}
+
 .espera-video figcaption {
   position: absolute;
   left: 24px;
@@ -846,6 +923,10 @@ body[data-vista="llamada"] {
 
 .barra-titulo {
   font-weight: 700;
+}
+
+.barra-prefijo {
+  font-weight: 500;
 }
 
 .barra-estado {
@@ -1051,17 +1132,26 @@ body:not([data-conexion="connected"]) #video-remoto {
   position: absolute;
   left: 6px;
   bottom: 6px;
+  z-index: 1;
   padding: 0 8px;
   font-size: var(--t4);
+  color: #fff;
   background: rgba(8, 19, 49, 0.8);
   border-radius: 4px;
+}
+
+.local-etiqueta-larga,
+.local-apagado-texto {
+  display: none;
 }
 
 .local-apagado {
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
   color: var(--sobre-noche);
   background: var(--noche-2);
 }
@@ -1095,6 +1185,7 @@ body:not([data-conexion="connected"]) #video-remoto {
 }
 
 .escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local {
+  z-index: 1;
   inset: 0 0 0 var(--ancho-panel) !important;
   width: auto !important;
   aspect-ratio: auto;
@@ -1104,9 +1195,28 @@ body:not([data-conexion="connected"]) #video-remoto {
 }
 
 .escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local-etiqueta {
-  left: 20px;
-  bottom: 20px;
+  left: 24px;
+  bottom: 24px;
   padding: 6px 12px;
+  background: rgba(8, 19, 49, 0.72);
+}
+
+.escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local-etiqueta-corta {
+  display: none;
+}
+
+.escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local-etiqueta-larga,
+.escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local-apagado-texto {
+  display: inline;
+}
+
+.escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local:has(> .local-apagado:not([hidden])) .local-etiqueta {
+  display: none;
+}
+
+.escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local-apagado .icono {
+  width: 40px;
+  height: 40px;
 }
 
 .escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .alerta-llamada {
@@ -1188,9 +1298,12 @@ body:not([data-conexion="connected"]) #video-remoto {
   border-bottom: 1px solid var(--linea);
 }
 
+.lista-vacia strong {
+  color: var(--tinta);
+}
+
 .compartir {
-  margin-top: auto;
-  padding-top: 32px;
+  margin-top: 32px;
 }
 
 .compartir .boton-texto {
@@ -1287,13 +1400,11 @@ body:not([data-conexion="connected"]) #video-remoto {
 }
 
 .ficha-campo {
-  margin: 20px 0 0 -15px;
-  padding-left: 12px;
-  border-left: 3px solid transparent;
+  margin: 20px 0 0;
 }
 
-.ficha-campo:focus-within {
-  border-left-color: var(--azul);
+.ficha-campo:focus-within label {
+  color: var(--azul);
 }
 
 .ficha-campo label {
@@ -1317,6 +1428,7 @@ body:not([data-conexion="connected"]) #video-remoto {
 
 .ficha-campo textarea:focus {
   outline: none;
+  background-image: linear-gradient(transparent 26px, var(--azul) 26px);
 }
 
 .notas-pie {
@@ -1458,6 +1570,7 @@ body:not([data-conexion="connected"]) #video-remoto {
 
 .control-texto {
   text-align: center;
+  white-space: nowrap;
 }
 
 .control-texto::before {
@@ -1474,8 +1587,15 @@ body:not([data-conexion="connected"]) #video-remoto {
 }
 
 .control:disabled {
-  opacity: 0.5;
+  color: var(--sobre-noche);
   cursor: not-allowed;
+}
+
+.control:disabled .icono,
+.control:disabled:hover .icono {
+  color: var(--sobre-noche);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(170, 182, 214, 0.55);
 }
 
 .control:disabled .control-texto[data-sin]::before {
@@ -1596,6 +1716,10 @@ body[data-rol="paciente"] .solo-medico {
   margin-bottom: 32px;
 }
 
+.resumen-lado {
+  min-width: 0;
+}
+
 .resumen-datos {
   margin: 0 0 32px;
   border-top: 2px solid var(--tinta);
@@ -1647,17 +1771,84 @@ body[data-rol="paciente"] .solo-medico {
   color: var(--tinta-2);
 }
 
+.vista-mensaje {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.mensaje-senal {
+  --foco: var(--acento);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 32px 56px 56px;
+  color: #fff;
+  background: var(--azul);
+}
+
+.placa {
+  display: grid;
+  place-items: center;
+  width: 136px;
+  height: 136px;
+  margin: auto 0;
+  color: var(--azul);
+  background: var(--papel);
+  border-radius: 12px;
+}
+
+.placa .icono {
+  width: 76px;
+  height: 76px;
+  stroke-width: 2.2;
+}
+
+.vista-mensaje[data-tipo="alerta"] .placa {
+  color: var(--rojo);
+}
+
 .mensaje-cuerpo {
-  max-width: 600px;
-  margin-top: 18vh;
+  align-self: center;
+  width: 100%;
+  max-width: 680px;
+  padding: 56px 64px;
 }
 
 .mensaje-cuerpo h1 {
   margin-bottom: 20px;
+  text-wrap: balance;
 }
 
-.mensaje-cuerpo p {
+.mensaje-texto {
+  max-width: 52ch;
   color: var(--tinta-2);
+}
+
+.mensaje-cuerpo .resumen-datos {
+  margin: 32px 0 0;
+}
+
+.mensaje-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.mensaje-acciones:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.mensaje-cuerpo .nota-privacidad {
+  margin-top: 32px;
+}
+
+.mensaje-cuerpo .resumen-datos:not([hidden]) ~ .nota-privacidad {
+  margin-top: 20px;
+  padding-top: 0;
+  border-top: 0;
 }
 
 /* diálogo */
@@ -1700,9 +1891,14 @@ body[data-rol="paciente"] .solo-medico {
 
   .previa-datos,
   .espera-texto,
-  .inicio-presentacion {
+  .inicio-presentacion,
+  .mensaje-senal {
     padding-left: 40px;
     padding-right: 40px;
+  }
+
+  .mensaje-cuerpo {
+    padding: 48px 40px;
   }
 }
 
@@ -1726,8 +1922,42 @@ body[data-rol="paciente"] .solo-medico {
   .inicio,
   .vista-previa,
   .vista-espera,
+  .vista-mensaje,
   .resumen {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vista-mensaje {
+    grid-template-rows: auto 1fr;
+  }
+
+  .mensaje-senal {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+  }
+
+  .placa {
+    width: 64px;
+    height: 64px;
+    margin: 0;
+    border-radius: 8px;
+  }
+
+  .placa .icono {
+    width: 36px;
+    height: 36px;
+  }
+
+  .mensaje-cuerpo {
+    align-self: start;
+    padding: 32px 20px 40px;
+  }
+
+  .mensaje-acciones {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .vista-previa,
@@ -1785,7 +2015,7 @@ body[data-rol="paciente"] .solo-medico {
     display: none;
   }
 
-  .previa-contenido h1 {
+  .previa-contenido .contexto {
     margin-bottom: 24px;
   }
 
@@ -1825,18 +2055,23 @@ body[data-rol="paciente"] .solo-medico {
     align-items: stretch;
   }
 
-  .mensaje-cuerpo {
-    margin-top: 12vh;
-  }
-
   .barra-llamada {
     padding: 10px 16px;
     padding-top: max(10px, env(safe-area-inset-top));
   }
 
   .barra-izquierda .marca-signo,
-  .calidad-texto {
+  .calidad-texto,
+  .barra-prefijo {
     display: none;
+  }
+
+  .barra-titulo {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
   }
 
   .barra-derecha {
@@ -1876,9 +2111,8 @@ body[data-rol="paciente"] .solo-medico {
   }
 
   .control {
-    flex: 1 1 0;
-    min-width: 0;
-    max-width: 84px;
+    flex: 0 1 auto;
+    min-width: 56px;
   }
 
   .control .icono {
@@ -1956,22 +2190,47 @@ body[data-rol="paciente"] .solo-medico {
     border-radius: 12px 12px 0 0;
   }
 
+  /* La sala de espera del médico sube desde abajo y deja ver su cámara. */
   .panel-espera {
+    top: auto;
     width: auto;
     right: 0;
+    max-height: 100%;
     padding: 24px 20px;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .panel-espera-cabecera h2 {
+    font-size: var(--t2);
+  }
+
+  .panel-espera-cabecera .ayuda {
+    margin-bottom: 16px;
+  }
+
+  .compartir {
+    margin-top: 24px;
   }
 
   .escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local {
-    display: none;
+    inset: 0 !important;
+  }
+
+  .escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local-etiqueta {
+    top: 12px;
+    left: 12px;
+    bottom: auto;
+  }
+
+  .escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .local-apagado {
+    place-content: start center;
+    padding-top: 15%;
   }
 
   .escenario:has(> #panel-espera:not([hidden]):not(.flotante)) .alerta-llamada {
-    top: auto;
-    bottom: 12px;
+    top: 12px;
     left: 50%;
     width: calc(100% - 24px);
-    box-shadow: 0 0 0 1px var(--linea);
   }
 
   .panel-espera.flotante {
@@ -1989,6 +2248,22 @@ body[data-rol="paciente"] .solo-medico {
     width: auto;
     justify-content: space-between;
     transform: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .control {
+    font-size: 13px;
+  }
+
+  /* A este ancho no caben seis controles; en celulares ya se oculta. */
+  .control-pantalla {
+    display: none;
+  }
+
+  .controles {
+    padding-left: 8px;
+    padding-right: 8px;
   }
 }
 

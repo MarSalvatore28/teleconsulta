@@ -23,6 +23,10 @@
     <symbol id="i-colgar" viewBox="0 0 24 24"><path d="M2.5 14.2c5.2-5 13.8-5 19 0l-2.6 2.9-3.9-1.7v-2.8a12.5 12.5 0 0 0-6 0v2.8l-3.9 1.7z"/></symbol>
     <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-5.5z"/><path d="M11.5 10.5L20 4"/></symbol>
+    <symbol id="i-hecho" viewBox="0 0 24 24"><path d="M4.5 12.5l4.5 4.5L19.5 6.5"/></symbol>
+    <symbol id="i-salida" viewBox="0 0 24 24"><path d="M13 4H6v16h7"/><path d="M10 12h10M16.5 8.5L20 12l-3.5 3.5"/></symbol>
+    <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
+    <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   </svg>
 
   <!-- Cargando -->
@@ -55,8 +59,8 @@
     <div class="previa-datos">
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
       <div class="previa-contenido">
-        <p class="contexto" id="previa-consulta">Consulta por video</p>
         <h1 id="titulo-previa">Antes de entrar, revisa tu cámara y micrófono</h1>
+        <p class="contexto" id="previa-consulta">Consulta por video</p>
         <div class="prueba-audio">
           <p class="etiqueta">tu micrófono</p>
           <div class="medidor" aria-hidden="true">
@@ -89,8 +93,8 @@
     <div class="espera-texto">
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
       <div class="espera-contenido">
-        <p class="contexto estado-espera"><span class="pulso" aria-hidden="true"></span><span id="espera-consulta">En espera</span></p>
         <h1 id="titulo-espera">Estás en la sala de espera</h1>
+        <p class="contexto estado-espera"><span class="pulso" aria-hidden="true"></span><span id="espera-consulta">En espera</span></p>
         <p class="espera-mensaje" id="espera-mensaje">El médico te admitirá en un momento.</p>
         <div class="espera-reloj">
           <p class="etiqueta">llevas esperando</p>
@@ -107,6 +111,11 @@
     </div>
     <figure class="espera-video">
       <video id="video-espera" autoplay playsinline muted></video>
+      <div class="espera-sin-video" id="espera-sin-video" hidden>
+        <svg class="icono" aria-hidden="true"><use href="#i-cam-no"/></svg>
+        <p id="espera-sin-video-texto">Tu cámara está apagada</p>
+        <p class="espera-sin-video-ayuda" id="espera-sin-video-ayuda">El médico no te verá. Puedes encenderla cuando empiece la llamada.</p>
+      </div>
       <figcaption>Así te verán al entrar</figcaption>
     </figure>
   </section>
@@ -149,7 +158,7 @@
             <p class="ayuda">Admite al paciente cuando estés listo.</p>
           </div>
           <ul class="lista-espera" id="lista-espera" aria-live="polite"></ul>
-          <p class="lista-vacia" id="lista-vacia">Todavía no hay nadie esperando. Cuando el paciente abra el enlace, aparecerá aquí.</p>
+          <p class="lista-vacia" id="lista-vacia"><strong>Todavía no hay nadie esperando.</strong> Cuando el paciente abra el enlace, aparecerá aquí.</p>
           <div class="compartir">
             <label for="enlace-sala">enlace para el paciente</label>
             <div class="campo-enlace">
@@ -174,10 +183,11 @@
 
         <div class="local" id="local" tabindex="0" role="group" aria-label="Tu video. Usa las flechas para moverlo.">
           <video id="video-local" autoplay playsinline muted></video>
-          <span class="local-etiqueta">tú</span>
           <span class="local-apagado" id="local-apagado" hidden>
             <svg class="icono" aria-hidden="true"><use href="#i-cam-no"/></svg>
+            <span class="local-apagado-texto" id="local-apagado-texto">Cámara apagada</span>
           </span>
+          <span class="local-etiqueta"><span class="local-etiqueta-corta">tú</span><span class="local-etiqueta-larga">Tu cámara · así te verá el paciente</span></span>
         </div>
 
         <div class="banda-espera" id="banda-espera" hidden>
@@ -275,7 +285,6 @@
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
       <div class="resumen">
         <div class="resumen-lado">
-          <p class="contexto">Resumen</p>
           <h1 id="titulo-resumen" tabindex="-1">Consulta terminada</h1>
           <dl class="resumen-datos">
             <div><dt>paciente</dt><dd id="resumen-paciente">—</dd></div>
@@ -298,16 +307,23 @@
   </section>
 
   <!-- Paciente: cierre, y errores para ambos -->
-  <section class="vista vista-documento" id="vista-mensaje" hidden aria-labelledby="titulo-mensaje">
-    <div class="documento mensaje">
+  <section class="vista vista-mensaje" id="vista-mensaje" hidden aria-labelledby="titulo-mensaje" data-tipo="alerta">
+    <div class="mensaje-senal">
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
-      <div class="mensaje-cuerpo">
-        <h1 id="titulo-mensaje" tabindex="-1"></h1>
-        <p id="texto-mensaje"></p>
-        <div class="resumen-acciones">
-          <button class="boton boton-principal" type="button" id="volver-entrar" hidden>Volver a entrar</button>
-        </div>
+      <div class="placa" aria-hidden="true">
+        <svg class="icono"><use id="mensaje-icono" href="#i-alerta"/></svg>
       </div>
+    </div>
+    <div class="mensaje-cuerpo">
+      <h1 id="titulo-mensaje" tabindex="-1"></h1>
+      <p class="mensaje-texto" id="texto-mensaje"></p>
+      <dl class="resumen-datos" id="mensaje-datos" hidden></dl>
+      <div class="mensaje-acciones">
+        <button class="boton boton-principal" type="button" id="volver-entrar" hidden>Volver a entrar</button>
+        <button class="boton boton-principal" type="button" id="mensaje-descargar" hidden>Descargar notas (.txt)</button>
+        <a class="boton" id="mensaje-inicio" href="/" hidden>Crear una consulta nueva</a>
+      </div>
+      <p class="nota-privacidad" id="mensaje-nota" hidden></p>
     </div>
   </section>
 

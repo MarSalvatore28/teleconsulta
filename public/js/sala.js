@@ -77,10 +77,34 @@ function detenerRelojEspera() {
   estado.temporizadorEspera = null;
 }
 
-function mostrarMensaje(titulo, texto, { volver = false } = {}) {
+// tipo elige el pictograma de la placa: hecho, salida, reloj o alerta.
+// datos es una lista de [etiqueta, valor] para la ficha de la consulta.
+function mostrarMensaje(titulo, texto, { tipo = 'alerta', volver = false, textoVolver = 'Volver a entrar', datos = [], descargar = false, inicio = false, nota = '' } = {}) {
+  $('#vista-mensaje').dataset.tipo = tipo;
+  $('#mensaje-icono').setAttribute('href', `#i-${tipo}`);
   $('#titulo-mensaje').textContent = titulo;
   $('#texto-mensaje').textContent = texto;
   $('#volver-entrar').hidden = !volver;
+  $('#volver-entrar').textContent = textoVolver;
+  $('#mensaje-descargar').hidden = !descargar;
+  $('#mensaje-inicio').hidden = !inicio;
+  $('#mensaje-inicio').classList.toggle('boton-principal', inicio && !volver && !descargar);
+  $('#mensaje-nota').hidden = !nota;
+  $('#mensaje-nota').textContent = nota;
+
+  const lista = $('#mensaje-datos');
+  lista.replaceChildren();
+  for (const [etiqueta, valor] of datos) {
+    const fila = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = etiqueta;
+    const dd = document.createElement('dd');
+    dd.textContent = valor;
+    fila.append(dt, dd);
+    lista.append(fila);
+  }
+  lista.hidden = datos.length === 0;
+
   mostrarVista('mensaje');
   $('#titulo-mensaje').focus();
 }
@@ -160,6 +184,12 @@ function aplicarEstadoMedios() {
   $('#previa-sin-video').hidden = !sinVideo;
   $('#previa-sin-video span').textContent = camara ? 'Cámara apagada' : 'Sin acceso a la cámara';
   $('#local-apagado').hidden = !sinVideo;
+  $('#local-apagado-texto').textContent = camara ? 'Cámara apagada' : 'Sin acceso a la cámara';
+  $('#espera-sin-video').hidden = !sinVideo;
+  $('#espera-sin-video-texto').textContent = camara ? 'Tu cámara está apagada' : 'No hay acceso a tu cámara';
+  $('#espera-sin-video-ayuda').textContent = camara
+    ? 'El médico no te verá. Puedes encenderla cuando empiece la llamada.'
+    : 'Entrarás solo con audio. El médico podrá escucharte.';
   $('#medidor-ayuda').textContent = !audio
     ? 'No hay micrófono disponible.'
     : micActivo
@@ -221,7 +251,7 @@ function iniciarLlamada(educado, nombreOtro) {
   estado.nombreOtro = nombreOtro;
   $('#nombre-remoto').textContent = nombreOtro;
   $('#avatar-remoto').textContent = iniciales(nombreOtro).toUpperCase();
-  $('#titulo-llamada').textContent = `Consulta con ${nombreOtro}`;
+  ponerTitulo(nombreOtro);
   if (esMedico) $('#ficha-paciente').textContent = nombreOtro;
   ponerEstadoLlamada('Conectando…');
   if (!esMedico) mostrarAvisoEscenario(`Conectando con ${nombreOtro}…`);
@@ -303,6 +333,21 @@ function alCambiarConexion(conexion) {
   } else if (conexion === 'connecting') {
     ponerEstadoLlamada('Conectando…');
   }
+}
+
+// En el celular se oculta «Consulta con» y queda solo el nombre.
+function ponerTitulo(nombre) {
+  const titulo = $('#titulo-llamada');
+  if (!nombre) {
+    titulo.textContent = 'Consulta';
+    titulo.removeAttribute('title');
+    return;
+  }
+  const prefijo = document.createElement('span');
+  prefijo.className = 'barra-prefijo';
+  prefijo.textContent = 'Consulta con ';
+  titulo.replaceChildren(prefijo, nombre);
+  titulo.title = `Consulta con ${nombre}`;
 }
 
 function ponerEstadoLlamada(texto) {
@@ -614,9 +659,17 @@ $('#volver-entrar').addEventListener('click', () => location.reload());
 // ---------------------------------------------------------------- mensajes del servidor
 
 const ERRORES_FINALES = {
-  sala_no_existe: ['Esta consulta no está disponible', 'El enlace no existe o la consulta ya terminó. Pide un enlace nuevo a tu médico.'],
-  token_invalido: ['Enlace de médico no válido', 'La clave de este enlace no corresponde a la consulta. Crea una consulta nueva desde la página de inicio.'],
-  sesion_reemplazada: ['Abriste la consulta en otra ventana', 'Esta ventana se desconectó porque la consulta se abrió en otra pestaña o dispositivo.']
+  sala_no_existe: ['Esta consulta no está disponible', 'El enlace no existe o la consulta ya terminó. Pide un enlace nuevo a tu médico.', {}],
+  token_invalido: [
+    'Enlace de médico no válido',
+    'La clave de este enlace no corresponde a la consulta. Crea una consulta nueva desde la página de inicio.',
+    { inicio: true }
+  ],
+  sesion_reemplazada: [
+    'Abriste la consulta en otra ventana',
+    'Esta ventana se desconectó porque la consulta se abrió en otra pestaña o dispositivo. Si quieres seguir aquí, la otra ventana se cerrará.',
+    { tipo: 'salida', volver: true, textoVolver: 'Seguir en esta ventana' }
+  ]
 };
 
 senal
@@ -624,8 +677,8 @@ senal
     if (ERRORES_FINALES[m.codigo]) {
       terminarTodo();
       sessionStorage.removeItem(almacen.clave);
-      const [titulo, texto] = ERRORES_FINALES[m.codigo];
-      mostrarMensaje(titulo, texto);
+      const [titulo, texto, opciones] = ERRORES_FINALES[m.codigo];
+      mostrarMensaje(titulo, texto, opciones);
       return;
     }
     if (m.codigo === 'espera_llena') {
@@ -654,11 +707,7 @@ if (esMedico) {
       prepararEnlace();
       $('#ficha-medico').textContent = m.nombreMedico || '—';
       $('#ficha-paciente').textContent = m.paciente?.nombre || m.nombrePaciente || '—';
-      $('#titulo-llamada').textContent = m.paciente
-        ? `Consulta con ${m.paciente.nombre}`
-        : m.nombrePaciente
-          ? `Consulta con ${m.nombrePaciente}`
-          : 'Consulta';
+      ponerTitulo(m.paciente?.nombre || m.nombrePaciente);
       if (!m.paciente) ponerEstadoLlamada('Esperando al paciente');
       $('#panel-espera').hidden = estado.pacienteEnLlamada;
       pintarEspera();
@@ -687,7 +736,11 @@ if (esMedico) {
       estado.duracionFinal = duracionActual();
       terminarTodo();
       if (m.motivo === 'vencida') {
-        mostrarMensaje('La consulta venció', 'La sala estuvo abierta demasiado tiempo y se cerró. Tus notas siguen en este navegador.');
+        mostrarMensaje('La consulta venció', 'La sala estuvo abierta demasiado tiempo y se cerró. Tus notas siguen en este navegador.', {
+          tipo: 'reloj',
+          descargar: true,
+          inicio: true
+        });
       } else {
         mostrarResumen();
       }
@@ -731,7 +784,7 @@ if (esMedico) {
       estado.detenerMedidor();
       mostrarVista('llamada');
       document.title = 'En consulta · Teleconsulta';
-      $('#titulo-llamada').textContent = `Consulta con ${m.nombreMedico}`;
+      ponerTitulo(m.nombreMedico);
       mostrarAvisoEscenario(`Conectando con ${m.nombreMedico}…`);
     })
     .en('rechazado', () => {
@@ -746,17 +799,28 @@ if (esMedico) {
       terminarTodo();
       sessionStorage.removeItem(almacen.clave);
       mostrarMensaje('Saliste de la consulta', 'Si fue sin querer, puedes volver a entrar. Pasarás otra vez por la sala de espera.', {
+        tipo: 'salida',
         volver: true
       });
     })
     .en('finalizada', () => {
       if (estado.terminado) return;
+      const duracion = estado.inicio ? formatoDuracion(duracionActual()) : null;
       terminarTodo();
       sessionStorage.removeItem(almacen.clave);
       const nombre = sessionStorage.getItem(almacen.nombre);
       mostrarMensaje(
         'La consulta terminó',
-        `${nombre ? `Gracias, ${nombre}. ` : 'Gracias. '}${estado.nombreMedico || 'El médico'} cerró la consulta. Ya puedes cerrar esta ventana.`
+        `${nombre ? `Gracias, ${nombre}. ` : 'Gracias. '}${estado.nombreMedico || 'El médico'} cerró la consulta. Ya puedes cerrar esta ventana.`,
+        {
+          tipo: 'hecho',
+          datos: [
+            ...(estado.nombreMedico ? [['médico', estado.nombreMedico]] : []),
+            ...(duracion ? [['duración', duracion]] : []),
+            ['fecha', formatoFecha()]
+          ],
+          nota: 'La llamada fue directa entre tu equipo y el del médico. No se grabó el video, y los mensajes del chat no se guardan.'
+        }
       );
     });
 }
@@ -781,6 +845,7 @@ $('#control-chat').addEventListener('click', () => abrirPanel('chat'));
 $('#control-notas').addEventListener('click', () => abrirPanel('notas'));
 $('#descargar-notas-llamada').addEventListener('click', descargarNotas);
 $('#descargar-notas').addEventListener('click', descargarNotas);
+$('#mensaje-descargar').addEventListener('click', descargarNotas);
 $('#reintentar-medios').addEventListener('click', () => reintentarMedios($('#alerta-medios')));
 $('#reintentar-medios-llamada').addEventListener('click', () => reintentarMedios($('#alerta-llamada')));
 
@@ -806,7 +871,7 @@ $('#control-colgar').addEventListener('click', () => {
 // Si el paciente cuelga sin conexión con el servidor, se cierra igual.
 $('#control-colgar').addEventListener('sin-red', () => {
   terminarTodo();
-  mostrarMensaje('Saliste de la consulta', 'Puedes volver a entrar con el mismo enlace.', { volver: true });
+  mostrarMensaje('Saliste de la consulta', 'Puedes volver a entrar con el mismo enlace.', { tipo: 'salida', volver: true });
 });
 
 $('#dialogo-colgar').addEventListener('close', () => {
