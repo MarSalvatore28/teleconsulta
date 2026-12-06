@@ -1,0 +1,21 @@
+{
+  "name": "teleconsulta",
+  "version": "1.0.0",
+  "description": "Sala de videoconsulta entre médico y paciente con WebRTC y señalización propia",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "author": "Marlo Valle",
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "express": "^5.3.0",
+    "ws": "^8.23.1"
+  }
+}
