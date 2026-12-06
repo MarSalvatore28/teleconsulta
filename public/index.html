@@ -5,6 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Teleconsulta · Crear consulta</title>
   <meta name="description" content="Videoconsulta entre médico y paciente, directo en el navegador.">
+  <meta name="theme-color" content="#17357e">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_EC">
+  <meta property="og:site_name" content="Teleconsulta">
+  <meta property="og:title" content="Teleconsulta · Consulta por video con tu paciente, sin instalar nada">
+  <meta property="og:description" content="Crea la consulta, envía el enlace por WhatsApp y admite al paciente desde tu sala de espera. La llamada va directo entre los dos navegadores.">
+  <meta property="og:url" content="https://68-211-145-136.sslip.io/">
+  <meta property="og:image" content="https://68-211-145-136.sslip.io/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Teleconsulta: a la izquierda, «Consulta por video con tu paciente, sin instalar nada»; a la derecha, la sala de espera del médico con Rosa Quimís y el botón Admitir.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Teleconsulta · Consulta por video con tu paciente, sin instalar nada">
+  <meta name="twitter:description" content="Crea la consulta, envía el enlace por WhatsApp y admite al paciente desde tu sala de espera.">
+  <meta name="twitter:image" content="https://68-211-145-136.sslip.io/og.png">
+  <meta name="twitter:image:alt" content="Teleconsulta: la sala de espera del médico con una paciente lista para entrar.">
+  <link rel="canonical" href="https://68-211-145-136.sslip.io/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -35,7 +53,7 @@
         <h2 id="titulo-crear">Nueva consulta</h2>
         <div class="campo">
           <label for="nombre-medico">tu nombre, como lo verá el paciente</label>
-          <input id="nombre-medico" name="nombreMedico" autocomplete="name" maxlength="60" required placeholder="Dra. Paula Andrade">
+          <input id="nombre-medico" name="nombreMedico" autocomplete="name" maxlength="60" required aria-describedby="error-crear" placeholder="Dra. Paula Andrade">
         </div>
         <div class="campo">
           <label for="nombre-paciente">nombre del paciente <span class="opcional">(opcional)</span></label>

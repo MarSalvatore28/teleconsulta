@@ -255,8 +255,12 @@ textarea:focus {
   border-color: var(--azul);
 }
 
+input[aria-invalid="true"] {
+  border-color: var(--rojo);
+}
+
 input::placeholder {
-  color: #8790a6;
+  color: #687290;
 }
 
 input[readonly] {
@@ -455,6 +459,19 @@ body[data-vista="llamada"] .avisos {
 body[data-vista="llamada"] .aviso {
   color: var(--tinta);
   background: var(--papel);
+  border: 1px solid var(--linea);
+  box-shadow: 0 6px 20px rgba(8, 19, 49, 0.32);
+}
+
+/* Con el chat o las notas abiertos, el aviso se centra sobre el video y no tapa el panel. */
+body[data-vista="llamada"].con-panel .avisos {
+  left: calc((100% - var(--ancho-panel)) / 2);
+  max-width: min(480px, calc(100% - var(--ancho-panel) - 32px));
+}
+
+body[data-vista="llamada"]:has(#panel-espera:not([hidden]):not(.flotante)) .avisos {
+  left: calc(50% + var(--ancho-panel) / 2);
+  max-width: min(480px, calc(100% - var(--ancho-panel) - 32px));
 }
 
 /* inicio del médico */
@@ -711,33 +728,7 @@ body[data-vista="llamada"] .aviso {
 }
 
 .estado-espera {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
   color: var(--sobre-azul);
-}
-
-.estado-espera .pulso {
-  margin-top: 0.4em;
-}
-
-.pulso {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--acento);
-  animation: respirar 2.4s ease-out infinite;
-}
-
-@keyframes respirar {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 197, 49, 0.55);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 14px rgba(255, 197, 49, 0);
-  }
 }
 
 .espera-texto h1 {
@@ -922,7 +913,10 @@ body[data-vista="llamada"] {
 }
 
 .barra-titulo {
+  font-size: var(--t3);
   font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: normal;
 }
 
 .barra-prefijo {
@@ -1984,7 +1978,7 @@ body[data-rol="paciente"] .solo-medico {
   }
 
   .formulario {
-    width: 100%;
+    width: min(100%, 540px);
   }
 
   .previa-escena {
@@ -2182,6 +2176,15 @@ body[data-rol="paciente"] .solo-medico {
     bottom: 104px;
   }
 
+  /* En el celular los paneles suben desde abajo: el aviso pasa arriba. */
+  body[data-vista="llamada"].con-panel .avisos,
+  body[data-vista="llamada"]:has(#panel-espera:not([hidden]):not(.flotante)) .avisos {
+    top: 84px;
+    bottom: auto;
+    left: 50%;
+    max-width: calc(100% - 24px);
+  }
+
   .panel {
     top: auto;
     left: 0;
@@ -2251,6 +2254,20 @@ body[data-rol="paciente"] .solo-medico {
   }
 }
 
+@media (max-width: 480px) {
+  .dialogo {
+    padding: 24px 20px;
+  }
+
+  .dialogo-acciones {
+    flex-direction: column;
+  }
+
+  .dialogo-acciones .boton {
+    width: 100%;
+  }
+}
+
 @media (max-width: 420px) {
   .control {
     font-size: 13px;
@@ -2281,11 +2298,5 @@ body[data-rol="paciente"] .solo-medico {
 
   .acciones-espera .boton {
     flex: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pulso {
-    animation: none;
   }
 }

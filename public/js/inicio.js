@@ -9,8 +9,10 @@ form.addEventListener('submit', async (evento) => {
   error.hidden = true;
   const nombreMedico = $('#nombre-medico').value.trim();
   const nombrePaciente = $('#nombre-paciente').value.trim();
+  $('#nombre-medico').removeAttribute('aria-invalid');
   if (!nombreMedico) {
     mostrarError('Escribe tu nombre para que el paciente sepa con quién entra.');
+    $('#nombre-medico').setAttribute('aria-invalid', 'true');
     $('#nombre-medico').focus();
     return;
   }

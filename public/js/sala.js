@@ -72,6 +72,12 @@ function iniciarRelojEspera() {
   estado.temporizadorEspera = setInterval(pintar, 1000);
 }
 
+// Al cambiar de vista, el foco no se queda en un botón que ya no se ve.
+function enfocarSiSePerdio(elemento) {
+  const actual = document.activeElement;
+  if (!actual || actual === document.body || !actual.isConnected || actual.closest('[hidden]')) elemento.focus();
+}
+
 function detenerRelojEspera() {
   clearInterval(estado.temporizadorEspera);
   estado.temporizadorEspera = null;
@@ -633,9 +639,11 @@ $('#form-entrar').addEventListener('submit', (e) => {
   const error = $('#error-entrar');
   const nombre = $('#nombre-paciente').value.trim();
   error.hidden = true;
+  $('#nombre-paciente').removeAttribute('aria-invalid');
   if (!nombre) {
     error.textContent = 'Escribe tu nombre para que el médico sepa quién eres.';
     error.hidden = false;
+    $('#nombre-paciente').setAttribute('aria-invalid', 'true');
     $('#nombre-paciente').focus();
     return;
   }
@@ -724,6 +732,7 @@ if (esMedico) {
       estado.nombreOtro = m.nombre;
       $('#panel-espera').hidden = true;
       pintarEspera();
+      enfocarSiSePerdio($('#titulo-llamada'));
     })
     .en('paciente_salio', (m) => {
       pacienteFuera(`${m.nombre} salió de la consulta.`);
@@ -761,6 +770,7 @@ if (esMedico) {
         ? `${m.nombreMedico} ya está en línea y te admitirá en un momento.`
         : `${m.nombreMedico} todavía no entra. Te admitirá cuando llegue.`;
       mostrarVista('espera');
+      enfocarSiSePerdio($('#titulo-espera'));
       iniciarRelojEspera();
       document.title = 'Sala de espera · Teleconsulta';
     })
@@ -785,6 +795,7 @@ if (esMedico) {
       mostrarVista('llamada');
       document.title = 'En consulta · Teleconsulta';
       ponerTitulo(m.nombreMedico);
+      enfocarSiSePerdio($('#titulo-llamada'));
       mostrarAvisoEscenario(`Conectando con ${m.nombreMedico}…`);
     })
     .en('rechazado', () => {

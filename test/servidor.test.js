@@ -90,6 +90,14 @@ test('sirve la página de la sala y cabeceras de seguridad', async () => {
   assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
 });
 
+test('sirve la imagen para la vista previa en redes', async () => {
+  const r = await fetch(`http://${base}/og.png`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  const portada = await (await fetch(`http://${base}/`)).text();
+  assert.match(portada, /<meta property="og:image" content="https:\/\/[^"]+\/og\.png">/);
+});
+
 test('flujo completo: crear, esperar, admitir, reenviar señales, intruso y salida', async () => {
   // El médico crea la consulta desde la página de inicio.
   const inicio = await conectar();

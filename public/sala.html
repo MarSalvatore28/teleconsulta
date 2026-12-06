@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Teleconsulta · Sala</title>
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#17357e">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_EC">
+  <meta property="og:site_name" content="Teleconsulta">
+  <meta property="og:title" content="Tu consulta por video">
+  <meta property="og:description" content="Abre el enlace, revisa tu cámara y espera a que el médico te admita. No necesitas instalar nada.">
+  <meta property="og:image" content="https://68-211-145-136.sslip.io/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Teleconsulta: consulta por video entre médico y paciente, con sala de espera.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://68-211-145-136.sslip.io/og.png">
+  <meta name="twitter:image:alt" content="Teleconsulta: consulta por video entre médico y paciente, con sala de espera.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -78,7 +92,7 @@
         <form id="form-entrar" novalidate>
           <div class="campo">
             <label for="nombre-paciente">tu nombre</label>
-            <input id="nombre-paciente" autocomplete="name" maxlength="60" required>
+            <input id="nombre-paciente" autocomplete="name" maxlength="60" required aria-describedby="error-entrar">
           </div>
           <p class="error-form" id="error-entrar" role="alert" hidden></p>
           <button class="boton boton-principal boton-ancho" type="submit" id="boton-entrar">Entrar a la sala de espera</button>
@@ -93,8 +107,8 @@
     <div class="espera-texto">
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
       <div class="espera-contenido">
-        <h1 id="titulo-espera">Estás en la sala de espera</h1>
-        <p class="contexto estado-espera"><span class="pulso" aria-hidden="true"></span><span id="espera-consulta">En espera</span></p>
+        <h1 id="titulo-espera" tabindex="-1">Estás en la sala de espera</h1>
+        <p class="contexto estado-espera" id="espera-consulta">En espera</p>
         <p class="espera-mensaje" id="espera-mensaje">El médico te admitirá en un momento.</p>
         <div class="espera-reloj">
           <p class="etiqueta">llevas esperando</p>
@@ -126,13 +140,13 @@
       <div class="barra-izquierda">
         <img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">
         <div class="barra-textos">
-          <p class="barra-titulo" id="titulo-llamada">Consulta</p>
+          <h1 class="barra-titulo" id="titulo-llamada" tabindex="-1">Consulta</h1>
           <p class="barra-estado" id="estado-llamada" aria-live="polite">Conectando…</p>
         </div>
       </div>
       <div class="barra-derecha">
-        <p class="cronometro" id="cronometro" aria-label="Duración de la consulta">00:00</p>
-        <p class="calidad" id="calidad" data-nivel="ninguna" title="Calidad de la conexión">
+        <p class="cronometro" id="cronometro" role="timer" aria-label="Duración de la consulta">00:00</p>
+        <p class="calidad" id="calidad" data-nivel="ninguna" role="img" title="Calidad de la conexión" aria-label="Calidad de la conexión">
           <span class="calidad-barras" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="calidad-texto" id="calidad-texto">Sin datos</span>
         </p>
@@ -157,7 +171,7 @@
             <h2>Sala de espera</h2>
             <p class="ayuda">Admite al paciente cuando estés listo.</p>
           </div>
-          <ul class="lista-espera" id="lista-espera" aria-live="polite"></ul>
+          <ul class="lista-espera" id="lista-espera" aria-label="Pacientes en espera"></ul>
           <p class="lista-vacia" id="lista-vacia"><strong>Todavía no hay nadie esperando.</strong> Cuando el paciente abra el enlace, aparecerá aquí.</p>
           <div class="compartir">
             <label for="enlace-sala">enlace para el paciente</label>
