@@ -1,0 +1,113 @@
+# Teleconsulta
+
+[![Pruebas](https://github.com/MarSalvatore28/teleconsulta/actions/workflows/ci.yml/badge.svg)](https://github.com/MarSalvatore28/teleconsulta/actions/workflows/ci.yml)
+
+Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin instalar nada. El médico crea la consulta y le envía el enlace al paciente por WhatsApp. El paciente revisa su cámara, entra a la sala de espera y el médico lo admite. La llamada va directo entre los dos navegadores con WebRTC; el servidor solo los presenta.
+
+![Médico en la llamada con las notas abiertas](docs/capturas/medico-en-llamada.jpg)
+
+## Qué hace
+
+**Para el médico**
+- Crea la consulta con su nombre y el del paciente, y recibe el enlace para copiarlo o enviarlo por WhatsApp con el mensaje ya escrito.
+- Ve quién está en la sala de espera y lo admite o lo rechaza.
+- Toma notas durante la llamada (motivo, observaciones, indicaciones). Se guardan solas en su navegador y se descargan en `.txt` al terminar.
+- Al colgar ve un resumen con la duración y las notas.
+
+**Para el paciente**
+- Abre el enlace, ve su cámara y un medidor del micrófono antes de entrar.
+- Escribe su nombre y espera a que lo admitan. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
+- Puede usar el celular.
+
+**En la llamada, los dos**
+- Silencian el micrófono o apagan la cámara; el otro ve el aviso.
+- Comparten pantalla (en computadora).
+- Chatean por un canal de datos directo.
+- Ven el tiempo de la consulta y la calidad de la conexión (latencia y pérdida de paquetes).
+- Si la conexión se cae, se reconecta sola.
+- Si el navegador no tiene permiso para la cámara o no hay dispositivo, la página explica qué hacer.
+
+<p>
+  <img src="docs/capturas/paciente-sala-de-espera.jpg" width="66%" alt="Paciente en la sala de espera">
+  <img src="docs/capturas/paciente-celular.jpg" width="30%" alt="Paciente en la llamada desde el celular">
+</p>
+
+## Cómo está hecho
+
+| Parte | Tecnología |
+|---|---|
+| Interfaz | HTML, CSS y JavaScript sin frameworks ni compilación |
+| Video y chat | WebRTC (`RTCPeerConnection`, `RTCDataChannel`) |
+| Señalización | Node.js con el paquete `ws` |
+| Archivos estáticos y `/config` | Express |
+| Pruebas | `node:test`, en GitHub Actions con Node 20 y 22 |
+
+Algunas decisiones:
+
+- **Llamada P2P.** El audio y el video van de un navegador al otro, cifrados de punta a punta por WebRTC (DTLS-SRTP). El servidor no ve ni guarda la consulta, y no hace falta pagar un servidor de medios para una llamada de dos personas.
+- **Perfect negotiation.** Los dos lados pueden mandar ofertas cuando lo necesitan (al empezar, al compartir pantalla, al reiniciar ICE). Si chocan, el paciente cede y el médico sigue. Así no hay que coordinar a mano quién llama a quién, y la reconexión es la misma negociación de siempre.
+- **Token de médico.** Al crear la consulta, el servidor genera un token aleatorio y guarda solo su hash SHA-256; lo compara en tiempo constante. El token va después del `#` en el enlace del médico, así que el navegador no lo manda en las peticiones HTTP. Con el enlace del paciente nadie puede entrar como médico ni saltarse la sala de espera.
+- **Las notas no salen del navegador.** Se guardan en `localStorage` y se descargan como texto. No viajan por el WebSocket ni por el canal de datos, y la interfaz lo dice al lado del formulario. En un equipo compartido conviene borrarlas al terminar; el resumen tiene un botón para eso.
+- **El servidor solo reenvía.** Las salas viven en memoria y vencen tras 30 minutos sin nadie conectado. Cada sala admite un médico y un paciente. Cada mensaje se valida (tipo, campos, tamaño) y `offer`, `answer` y `candidate` solo pasan entre los dos participantes admitidos. Hay un límite de mensajes por conexión.
+- **Lógica separada.** Las reglas de las salas están en [`src/salas.js`](src/salas.js), sin depender de `ws`: reciben un mensaje ya validado y devuelven qué enviar a quién. Por eso se prueban sin levantar el servidor.
+
+### Cuándo hace falta TURN
+
+Por defecto se usa el STUN público de Google, que sirve para que cada navegador descubra su dirección pública. Alcanza en la mayoría de redes de casa y datos móviles. Si alguno está detrás de una red corporativa o un NAT simétrico, la conexión directa no se logra y hace falta un servidor TURN que retransmita el tráfico (por ejemplo, [coturn](https://github.com/coturn/coturn)). Se configura con la variable `ICE_SERVERS`:
+
+```bash
+ICE_SERVERS='[{"urls":"stun:stun.l.google.com:19302"},{"urls":"turn:turn.midominio.ec:3478","username":"usuario","credential":"clave"}]' npm start
+```
+
+El navegador la recibe en `GET /config`.
+
+## Estructura
+
+```
+public/              páginas, estilos y JavaScript del navegador
+  index.html         crear la consulta
+  sala.html          vista previa, sala de espera, llamada y resumen
+  js/llamada.js      RTCPeerConnection con perfect negotiation, estadísticas e ICE restart
+  js/sala.js         lógica de la página de la sala
+  js/notas.js        notas del médico en localStorage y exportación a .txt
+src/salas.js         salas, sala de espera y permisos (sin dependencias)
+src/mensajes.js      validación de los mensajes del WebSocket
+src/limitador.js     límite de mensajes por conexión
+src/servidor.js      Express, WebSocket y rutas /config y /salud
+test/                pruebas unitarias y de integración
+```
+
+## Correrlo en tu máquina
+
+Necesitas Node.js 20 o superior.
+
+```bash
+npm install
+npm start        # http://localhost:3000
+npm test
+```
+
+El navegador solo deja usar la cámara en `https://` o en `localhost`. Para probar con el celular en la misma red, publícalo con HTTPS o usa un túnel.
+
+| Variable | Para qué | Por defecto |
+|---|---|---|
+| `PORT` | Puerto del servidor | `3000` |
+| `ICE_SERVERS` | Servidores STUN y TURN en JSON | STUN público de Google |
+| `SALA_INACTIVIDAD_MIN` | Minutos sin nadie conectado antes de borrar una sala | `30` |
+
+`GET /salud` devuelve el estado del servidor, el número de salas y conexiones, para monitoreo.
+
+## Publicarlo
+
+Se puede montar en un VPS con [autoalojado](https://github.com/MarSalvatore28/autoalojado), mi kit para publicar proyectos en servidores propios. El repositorio trae un `Dockerfile` simple:
+
+```bash
+docker build -t teleconsulta .
+docker run -p 3000:3000 -e ICE_SERVERS='[...]' teleconsulta
+```
+
+Detrás de un proxy inverso, la ruta `/ws` tiene que dejar pasar WebSocket.
+
+## Licencia
+
+© 2026 Marlo Valle. Todos los derechos reservados. El código está publicado para que se pueda leer y evaluar; no se puede usar en producción sin permiso. Ver [LICENSE](LICENSE).
