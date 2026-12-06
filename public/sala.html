@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es-EC">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Teleconsulta · Sala</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/estilos.css">
+  <script type="module" src="/js/sala.js"></script>
+</head>
+<body class="pagina-sala" data-vista="cargando">
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></symbol>
+    <symbol id="i-mic-no" viewBox="0 0 24 24"><path d="M15 10V6a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1"/><path d="M5 11a7 7 0 0 0 11.5 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3M8 21h8M4 4l16 16"/></symbol>
+    <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3z"/></symbol>
+    <symbol id="i-cam-no" viewBox="0 0 24 24"><path d="M8 6h6a2 2 0 0 1 2 2v4M16 16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M16 10.5l5-3v9l-3-1.8M3 3l18 18"/></symbol>
+    <symbol id="i-pantalla" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 13V8M9.5 10.5L12 8l2.5 2.5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-6 4z"/></symbol>
+    <symbol id="i-notas" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></symbol>
+    <symbol id="i-colgar" viewBox="0 0 24 24"><path d="M2.5 14.2c5.2-5 13.8-5 19 0l-2.6 2.9-3.9-1.7v-2.8a12.5 12.5 0 0 0-6 0v2.8l-3.9 1.7z"/></symbol>
+    <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-enviar" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-5.5z"/><path d="M11.5 10.5L20 4"/></symbol>
+  </svg>
+
+  <!-- Cargando -->
+  <section class="vista vista-centrada" id="vista-cargando" aria-live="polite">
+    <p class="cargando">Preparando la sala…</p>
+  </section>
+
+  <!-- Paciente: vista previa de cámara y micrófono -->
+  <section class="vista vista-previa" id="vista-previa" hidden aria-labelledby="titulo-previa">
+    <div class="previa-video">
+      <video id="video-previa" autoplay playsinline muted></video>
+      <div class="previa-sin-video" id="previa-sin-video" hidden>
+        <svg class="icono" aria-hidden="true"><use href="#i-cam-no"/></svg>
+        <span>Cámara apagada</span>
+      </div>
+      <div class="previa-botones">
+        <button class="boton-redondo" type="button" id="previa-microfono" aria-pressed="true" aria-label="Silenciar micrófono">
+          <svg class="icono" aria-hidden="true"><use href="#i-mic"/></svg>
+        </button>
+        <button class="boton-redondo" type="button" id="previa-camara" aria-pressed="true" aria-label="Apagar cámara">
+          <svg class="icono" aria-hidden="true"><use href="#i-cam"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="previa-datos">
+      <p class="sobretitulo" id="previa-consulta">Consulta por video</p>
+      <h1 id="titulo-previa">Antes de entrar, revisa tu cámara y micrófono</h1>
+      <div class="medidor" aria-hidden="true">
+        <svg class="icono" aria-hidden="true"><use href="#i-mic"/></svg>
+        <div class="medidor-barra"><div class="medidor-nivel" id="medidor-nivel"></div></div>
+      </div>
+      <p class="ayuda" id="medidor-ayuda">Habla un poco: la barra debe moverse.</p>
+      <div class="alerta" id="alerta-medios" role="alert" hidden>
+        <p id="alerta-medios-texto"></p>
+        <p class="ayuda">Si no se soluciona, igual puedes entrar a la sala de espera y hablar con el médico por el chat.</p>
+        <div class="alerta-acciones">
+          <button class="boton" type="button" id="reintentar-medios">Reintentar</button>
+        </div>
+      </div>
+      <form id="form-entrar" novalidate>
+        <label for="nombre-paciente">Tu nombre</label>
+        <input id="nombre-paciente" autocomplete="name" maxlength="60" required>
+        <p class="error-form" id="error-entrar" role="alert" hidden></p>
+        <button class="boton boton-principal" type="submit" id="boton-entrar">Entrar a la sala de espera</button>
+      </form>
+      <p class="ayuda">Tu video no se graba. La llamada va directo entre tu equipo y el del médico.</p>
+    </div>
+  </section>
+
+  <!-- Paciente: sala de espera -->
+  <section class="vista vista-centrada" id="vista-espera" hidden aria-labelledby="titulo-espera">
+    <div class="espera">
+      <div class="espera-video">
+        <video id="video-espera" autoplay playsinline muted></video>
+      </div>
+      <div class="espera-texto">
+        <p class="sobretitulo con-pulso"><span class="pulso" aria-hidden="true"></span><span id="espera-consulta">En espera</span></p>
+        <h1 id="titulo-espera">Estás en la sala de espera</h1>
+        <p id="espera-mensaje">El médico te admitirá en un momento.</p>
+        <p class="ayuda">No cierres esta página. Cuando te admitan, la llamada empieza sola.</p>
+        <button class="boton" type="button" id="salir-espera">Salir de la sala de espera</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Llamada (médico y paciente) -->
+  <section class="vista vista-llamada" id="vista-llamada" hidden aria-label="Consulta en curso">
+    <header class="barra-llamada">
+      <div class="barra-izquierda">
+        <span class="marca-signo" aria-hidden="true"></span>
+        <div>
+          <p class="barra-titulo" id="titulo-llamada">Consulta</p>
+          <p class="barra-estado" id="estado-llamada" aria-live="polite">Conectando…</p>
+        </div>
+      </div>
+      <div class="barra-derecha">
+        <p class="cronometro" id="cronometro" aria-label="Duración de la consulta">00:00</p>
+        <p class="calidad" id="calidad" data-nivel="ninguna" title="Calidad de la conexión">
+          <span class="calidad-barras" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="calidad-texto" id="calidad-texto">Sin datos</span>
+        </p>
+      </div>
+    </header>
+
+    <div class="cuerpo-llamada">
+      <main class="escenario" id="escenario">
+        <video id="video-remoto" autoplay playsinline></video>
+        <div class="remoto-sin-video" id="remoto-sin-video" hidden>
+          <span class="avatar" id="avatar-remoto" aria-hidden="true"></span>
+          <span id="remoto-sin-video-texto">Cámara apagada</span>
+        </div>
+        <p class="etiqueta-remota" id="etiqueta-remota" hidden>
+          <span id="nombre-remoto"></span>
+          <svg class="icono icono-chico" id="remoto-silenciado" hidden aria-label="Micrófono silenciado" role="img"><use href="#i-mic-no"/></svg>
+        </p>
+
+        <!-- Médico: enlace y sala de espera mientras no hay paciente -->
+        <div class="panel-espera" id="panel-espera" hidden>
+          <h2>Sala de espera</h2>
+          <ul class="lista-espera" id="lista-espera" aria-live="polite"></ul>
+          <p class="lista-vacia" id="lista-vacia">Todavía no hay nadie esperando.</p>
+          <div class="compartir">
+            <label for="enlace-sala">Enlace para el paciente</label>
+            <div class="campo-enlace">
+              <input id="enlace-sala" readonly>
+              <button class="boton" type="button" id="copiar-sala" aria-label="Copiar el enlace del paciente">Copiar</button>
+            </div>
+            <a class="boton boton-whatsapp" id="whatsapp-sala" target="_blank" rel="noopener" href="#">Enviar por WhatsApp</a>
+          </div>
+        </div>
+
+        <div class="alerta alerta-llamada" id="alerta-llamada" role="alert" hidden>
+          <p></p>
+          <div class="alerta-acciones">
+            <button class="boton boton-chico" type="button" id="reintentar-medios-llamada">Reintentar</button>
+          </div>
+        </div>
+
+        <!-- Paciente: mensajes sobre el video mientras no hay imagen -->
+        <div class="aviso-escenario" id="aviso-escenario" hidden>
+          <p id="aviso-escenario-texto"></p>
+        </div>
+
+        <div class="local" id="local" tabindex="0" role="group" aria-label="Tu video. Usa las flechas para moverlo.">
+          <video id="video-local" autoplay playsinline muted></video>
+          <span class="local-etiqueta">Tú</span>
+          <span class="local-apagado" id="local-apagado" hidden>
+            <svg class="icono" aria-hidden="true"><use href="#i-cam-no"/></svg>
+          </span>
+        </div>
+
+        <div class="banda-espera" id="banda-espera" hidden>
+          <p id="banda-espera-texto"></p>
+          <button class="boton boton-chico" type="button" id="banda-ver">Ver</button>
+        </div>
+      </main>
+
+      <aside class="panel" id="panel-chat" hidden aria-labelledby="titulo-chat">
+        <header class="panel-cabecera">
+          <h2 id="titulo-chat">Chat</h2>
+          <button class="boton-icono" type="button" data-cerrar-panel aria-label="Cerrar el chat">
+            <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
+          </button>
+        </header>
+        <p class="ayuda chat-vacio" id="chat-vacio">Los mensajes van directo al otro participante y no se guardan.</p>
+        <ol class="chat-mensajes" id="chat-mensajes" aria-live="polite"></ol>
+        <form class="chat-form" id="chat-form">
+          <label class="solo-lector" for="chat-texto">Escribe un mensaje</label>
+          <input id="chat-texto" autocomplete="off" maxlength="1000" placeholder="Escribe un mensaje" disabled>
+          <button class="boton-icono boton-enviar" type="submit" aria-label="Enviar mensaje" disabled id="chat-enviar">
+            <svg class="icono" aria-hidden="true"><use href="#i-enviar"/></svg>
+          </button>
+        </form>
+      </aside>
+
+      <aside class="panel" id="panel-notas" hidden aria-labelledby="titulo-notas">
+        <header class="panel-cabecera">
+          <h2 id="titulo-notas">Notas de la consulta</h2>
+          <button class="boton-icono" type="button" data-cerrar-panel aria-label="Cerrar las notas">
+            <svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg>
+          </button>
+        </header>
+        <div class="notas">
+          <p class="aviso-privado">Se guardan solo en este navegador. No se envían al servidor y el paciente no las ve.</p>
+          <label for="nota-motivo">Motivo de consulta</label>
+          <textarea id="nota-motivo" rows="2" maxlength="2000"></textarea>
+          <label for="nota-observaciones">Observaciones</label>
+          <textarea id="nota-observaciones" rows="6" maxlength="8000"></textarea>
+          <label for="nota-indicaciones">Indicaciones</label>
+          <textarea id="nota-indicaciones" rows="5" maxlength="8000"></textarea>
+          <div class="notas-pie">
+            <span class="ayuda" id="notas-guardado" aria-live="polite"></span>
+            <button class="boton boton-chico" type="button" id="descargar-notas-llamada">Descargar .txt</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="controles" aria-label="Controles de la llamada">
+      <button class="control" type="button" id="control-microfono" aria-pressed="true" aria-label="Silenciar micrófono">
+        <svg class="icono" aria-hidden="true"><use href="#i-mic"/></svg>
+        <span class="control-texto">Micrófono</span>
+      </button>
+      <button class="control" type="button" id="control-camara" aria-pressed="true" aria-label="Apagar cámara">
+        <svg class="icono" aria-hidden="true"><use href="#i-cam"/></svg>
+        <span class="control-texto">Cámara</span>
+      </button>
+      <button class="control" type="button" id="control-pantalla" aria-pressed="false" aria-label="Compartir pantalla">
+        <svg class="icono" aria-hidden="true"><use href="#i-pantalla"/></svg>
+        <span class="control-texto">Pantalla</span>
+      </button>
+      <button class="control" type="button" id="control-chat" aria-expanded="false" aria-controls="panel-chat" aria-label="Abrir el chat">
+        <svg class="icono" aria-hidden="true"><use href="#i-chat"/></svg>
+        <span class="control-texto">Chat</span>
+        <span class="insignia" id="chat-insignia" hidden>0</span>
+      </button>
+      <button class="control solo-medico" type="button" id="control-notas" aria-expanded="false" aria-controls="panel-notas" aria-label="Abrir las notas de la consulta">
+        <svg class="icono" aria-hidden="true"><use href="#i-notas"/></svg>
+        <span class="control-texto">Notas</span>
+      </button>
+      <button class="control control-colgar" type="button" id="control-colgar" aria-label="Colgar">
+        <svg class="icono" aria-hidden="true"><use href="#i-colgar"/></svg>
+        <span class="control-texto">Colgar</span>
+      </button>
+    </footer>
+
+    <div class="banda-red" id="banda-red" role="status" hidden>Se perdió la conexión con el servidor. Reconectando…</div>
+  </section>
+
+  <!-- Médico: resumen al terminar -->
+  <section class="vista vista-centrada" id="vista-resumen" hidden aria-labelledby="titulo-resumen">
+    <div class="tarjeta resumen">
+      <p class="sobretitulo">Consulta terminada</p>
+      <h1 id="titulo-resumen" tabindex="-1">Resumen</h1>
+      <dl class="resumen-datos">
+        <div><dt>Paciente</dt><dd id="resumen-paciente">—</dd></div>
+        <div><dt>Duración</dt><dd id="resumen-duracion">—</dd></div>
+        <div><dt>Fecha</dt><dd id="resumen-fecha">—</dd></div>
+      </dl>
+      <h2>Notas</h2>
+      <dl class="resumen-notas" id="resumen-notas"></dl>
+      <p class="aviso-privado">Estas notas siguen guardadas solo en este navegador. Descárgalas y luego bórralas si usas un equipo compartido.</p>
+      <div class="resumen-acciones">
+        <button class="boton boton-principal" type="button" id="descargar-notas">Descargar notas (.txt)</button>
+        <button class="boton" type="button" id="borrar-notas">Borrar notas de este navegador</button>
+        <a class="boton" href="/">Crear otra consulta</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Paciente: cierre, y errores para ambos -->
+  <section class="vista vista-centrada" id="vista-mensaje" hidden aria-labelledby="titulo-mensaje">
+    <div class="tarjeta mensaje">
+      <h1 id="titulo-mensaje" tabindex="-1"></h1>
+      <p id="texto-mensaje"></p>
+      <div class="resumen-acciones">
+        <button class="boton boton-principal" type="button" id="volver-entrar" hidden>Volver a entrar</button>
+      </div>
+    </div>
+  </section>
+
+  <dialog class="dialogo" id="dialogo-colgar" aria-labelledby="dialogo-titulo">
+    <form method="dialog">
+      <h2 id="dialogo-titulo">¿Terminar la consulta?</h2>
+      <p>El paciente saldrá de la llamada y el enlace dejará de funcionar. Tus notas se quedan en este navegador.</p>
+      <div class="dialogo-acciones">
+        <button class="boton" value="cancelar" autofocus>Seguir en la consulta</button>
+        <button class="boton boton-peligro" value="terminar">Terminar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="avisos" id="avisos" role="status" aria-live="polite"></div>
+</body>
+</html>

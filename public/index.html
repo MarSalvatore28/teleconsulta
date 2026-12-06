@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es-EC">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teleconsulta · Crear consulta</title>
+  <meta name="description" content="Videoconsulta entre médico y paciente, directo en el navegador.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/estilos.css">
+  <script type="module" src="/js/inicio.js"></script>
+</head>
+<body class="pagina-inicio">
+  <header class="cabecera">
+    <a class="marca" href="/">
+      <span class="marca-signo" aria-hidden="true"></span>
+      Teleconsulta
+    </a>
+  </header>
+
+  <main class="inicio">
+    <section class="inicio-texto">
+      <h1>Consulta por video con tu paciente, sin instalar nada</h1>
+      <p>Crea la consulta, envía el enlace al paciente y admítelo cuando esté listo. La llamada va directo entre los dos navegadores.</p>
+      <ol class="pasos">
+        <li><strong>Crea la consulta</strong> con tu nombre y el del paciente.</li>
+        <li><strong>Envía el enlace</strong> por WhatsApp o cópialo.</li>
+        <li><strong>Admite al paciente</strong> desde la sala de espera.</li>
+      </ol>
+      <p class="nota-privacidad">Las notas clínicas que escribas durante la consulta se guardan solo en tu navegador. No pasan por el servidor.</p>
+    </section>
+
+    <section class="tarjeta" aria-labelledby="titulo-crear">
+      <form id="form-crear" novalidate>
+        <h2 id="titulo-crear">Nueva consulta</h2>
+        <label for="nombre-medico">Tu nombre, como lo verá el paciente</label>
+        <input id="nombre-medico" name="nombreMedico" autocomplete="name" maxlength="60" required placeholder="Dra. Paula Andrade">
+        <label for="nombre-paciente">Nombre del paciente <span class="opcional">(opcional)</span></label>
+        <input id="nombre-paciente" name="nombrePaciente" maxlength="60" placeholder="Rosa Quimís">
+        <p class="error-form" id="error-crear" role="alert" hidden></p>
+        <button class="boton boton-principal" type="submit">Crear consulta</button>
+      </form>
+
+      <div id="creada" hidden>
+        <h2 tabindex="-1" id="titulo-creada">Consulta creada</h2>
+        <p>Envía este enlace al paciente. Con él entra a la sala de espera, y tú decides cuándo admitirlo.</p>
+        <label for="enlace-paciente">Enlace para el paciente</label>
+        <div class="campo-enlace">
+          <input id="enlace-paciente" readonly>
+          <button class="boton" type="button" id="copiar-enlace" aria-label="Copiar el enlace del paciente">Copiar</button>
+        </div>
+        <a class="boton boton-whatsapp" id="enviar-whatsapp" target="_blank" rel="noopener" href="#">Enviar por WhatsApp</a>
+        <a class="boton boton-principal" id="entrar-sala" href="#">Entrar a mi sala</a>
+        <p class="ayuda">El enlace de tu sala lleva una clave de médico. No lo compartas: el paciente solo necesita el suyo.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <p>Proyecto de portafolio de Marlo Valle · Guayaquil, Ecuador</p>
+  </footer>
+
+  <div class="avisos" id="avisos" role="status" aria-live="polite"></div>
+</body>
+</html>

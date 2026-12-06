@@ -1,0 +1,883 @@
+import { $, formatoDuracion, formatoFecha, formatoHora, iniciales, copiar, enlaceWhatsApp, avisar } from './util.js';
+import { Senal } from './senal.js';
+import { pedirMedios, medirNivel } from './medios.js';
+import { Llamada } from './llamada.js';
+import * as Notas from './notas.js';
+
+const salaId = location.pathname.split('/').filter(Boolean).pop() ?? '';
+const tokenMedico = new URLSearchParams(location.hash.slice(1)).get('medico');
+const esMedico = Boolean(tokenMedico);
+const rol = esMedico ? 'medico' : 'paciente';
+document.body.dataset.rol = rol;
+
+const almacen = {
+  clave: `teleconsulta.clave.${salaId}`,
+  nombre: `teleconsulta.nombre.${salaId}`,
+  inicio: `teleconsulta.inicio.${salaId}.${rol}`
+};
+
+const estado = {
+  iceServers: [],
+  stream: null,
+  pistaPantalla: null,
+  microfono: true,
+  camara: true,
+  llamada: null,
+  nombreMedico: '',
+  nombrePaciente: '',
+  nombreOtro: '',
+  pidioEntrar: false,
+  pacienteEnLlamada: false,
+  espera: [],
+  inicio: Number(sessionStorage.getItem(almacen.inicio)) || null,
+  terminado: false,
+  detenerMedidor: () => {},
+  temporizadorCronometro: null
+};
+
+const senal = new Senal({
+  alAbrir: ({ reconexion }) => {
+    $('#banda-red').hidden = true;
+    if (esMedico) {
+      senal.enviar({ tipo: 'entrar_medico', sala: salaId, token: tokenMedico });
+    } else if (estado.pidioEntrar) {
+      entrarComoPaciente();
+    } else if (!reconexion) {
+      senal.enviar({ tipo: 'consultar', sala: salaId });
+    }
+  },
+  alCaer: () => {
+    if (!estado.terminado) $('#banda-red').hidden = false;
+  }
+});
+
+// ---------------------------------------------------------------- vistas
+
+function mostrarVista(nombre) {
+  for (const vista of document.querySelectorAll('.vista')) vista.hidden = vista.id !== `vista-${nombre}`;
+  document.body.dataset.vista = nombre;
+}
+
+function mostrarMensaje(titulo, texto, { volver = false } = {}) {
+  $('#titulo-mensaje').textContent = titulo;
+  $('#texto-mensaje').textContent = texto;
+  $('#volver-entrar').hidden = !volver;
+  mostrarVista('mensaje');
+  $('#titulo-mensaje').focus();
+}
+
+function terminarTodo() {
+  estado.terminado = true;
+  cerrarLlamada();
+  detenerPantalla();
+  estado.detenerMedidor();
+  estado.stream?.getTracks().forEach((p) => p.stop());
+  clearInterval(estado.temporizadorCronometro);
+  senal.cerrar();
+}
+
+// ---------------------------------------------------------------- medios
+
+async function prepararMedios(alerta) {
+  alerta.hidden = true;
+  try {
+    const { stream, aviso } = await pedirMedios();
+    estado.stream?.getTracks().forEach((p) => p.stop());
+    estado.stream = stream;
+    if (aviso) mostrarAlerta(alerta, aviso);
+  } catch (error) {
+    mostrarAlerta(alerta, error.message);
+  }
+  aplicarEstadoMedios();
+  mostrarVideoLocal();
+}
+
+function mostrarAlerta(alerta, texto) {
+  alerta.querySelector('p').textContent = texto;
+  alerta.hidden = false;
+}
+
+const pistaAudio = () => estado.stream?.getAudioTracks()[0] ?? null;
+const pistaCamara = () => estado.stream?.getVideoTracks()[0] ?? null;
+const pistaVideoActual = () => estado.pistaPantalla ?? pistaCamara();
+
+function mostrarVideoLocal() {
+  const fuente = estado.pistaPantalla ? new MediaStream([estado.pistaPantalla]) : estado.stream;
+  for (const id of ['#video-previa', '#video-espera', '#video-local']) {
+    const video = $(id);
+    if (video.srcObject !== fuente) video.srcObject = fuente;
+  }
+  $('#local').classList.toggle('compartiendo', Boolean(estado.pistaPantalla));
+}
+
+// estado.microfono y estado.camara guardan lo que eligió la persona; si no
+// hay dispositivo, el botón queda deshabilitado y se cuenta como apagado.
+function aplicarEstadoMedios() {
+  const audio = pistaAudio();
+  const camara = pistaCamara();
+  const micActivo = Boolean(audio) && estado.microfono;
+  const camActiva = Boolean(camara) && estado.camara;
+  if (audio) audio.enabled = micActivo;
+  if (camara) camara.enabled = camActiva;
+
+  for (const id of ['#previa-microfono', '#control-microfono']) {
+    const boton = $(id);
+    boton.disabled = !audio;
+    boton.setAttribute('aria-pressed', String(micActivo));
+    boton.setAttribute('aria-label', !audio ? 'Sin micrófono' : micActivo ? 'Silenciar micrófono' : 'Activar micrófono');
+    boton.querySelector('use').setAttribute('href', micActivo ? '#i-mic' : '#i-mic-no');
+    boton.classList.toggle('apagado', !micActivo);
+  }
+  for (const id of ['#previa-camara', '#control-camara']) {
+    const boton = $(id);
+    boton.disabled = !camara;
+    boton.setAttribute('aria-pressed', String(camActiva));
+    boton.setAttribute('aria-label', !camara ? 'Sin cámara' : camActiva ? 'Apagar cámara' : 'Encender cámara');
+    boton.querySelector('use').setAttribute('href', camActiva ? '#i-cam' : '#i-cam-no');
+    boton.classList.toggle('apagado', !camActiva);
+  }
+
+  const sinVideo = !estado.pistaPantalla && !camActiva;
+  $('#previa-sin-video').hidden = !sinVideo;
+  $('#local-apagado').hidden = !sinVideo;
+  $('#medidor-ayuda').textContent = !audio
+    ? 'No hay micrófono disponible.'
+    : micActivo
+      ? 'Habla un poco: la barra debe moverse.'
+      : 'Tu micrófono está silenciado.';
+
+  estado.llamada?.enviarDatos({ tipo: 'estado', microfono: micActivo, camara: camActiva || Boolean(estado.pistaPantalla) });
+}
+
+function alternarMicrofono() {
+  estado.microfono = !estado.microfono;
+  aplicarEstadoMedios();
+}
+
+function alternarCamara() {
+  estado.camara = !estado.camara;
+  aplicarEstadoMedios();
+}
+
+async function alternarPantalla() {
+  if (estado.pistaPantalla) {
+    detenerPantalla();
+    return;
+  }
+  try {
+    const captura = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    const pista = captura.getVideoTracks()[0];
+    pista.contentHint = 'detail';
+    pista.addEventListener('ended', detenerPantalla);
+    estado.pistaPantalla = pista;
+    await estado.llamada?.cambiarVideo(pista);
+    $('#control-pantalla').setAttribute('aria-pressed', 'true');
+    $('#control-pantalla').setAttribute('aria-label', 'Dejar de compartir pantalla');
+    $('#control-pantalla').classList.add('activo');
+    mostrarVideoLocal();
+    aplicarEstadoMedios();
+  } catch (error) {
+    if (error.name !== 'NotAllowedError') avisar('No se pudo compartir la pantalla.');
+  }
+}
+
+function detenerPantalla() {
+  const pista = estado.pistaPantalla;
+  if (!pista) return;
+  estado.pistaPantalla = null;
+  pista.stop();
+  estado.llamada?.cambiarVideo(pistaCamara());
+  $('#control-pantalla').setAttribute('aria-pressed', 'false');
+  $('#control-pantalla').setAttribute('aria-label', 'Compartir pantalla');
+  $('#control-pantalla').classList.remove('activo');
+  mostrarVideoLocal();
+  aplicarEstadoMedios();
+}
+
+// ---------------------------------------------------------------- llamada
+
+function iniciarLlamada(educado, nombreOtro) {
+  cerrarLlamada();
+  estado.nombreOtro = nombreOtro;
+  $('#nombre-remoto').textContent = nombreOtro;
+  $('#avatar-remoto').textContent = iniciales(nombreOtro).toUpperCase();
+  $('#titulo-llamada').textContent = `Consulta con ${nombreOtro}`;
+  ponerEstadoLlamada('Conectando…');
+  if (!esMedico) mostrarAvisoEscenario(`Conectando con ${nombreOtro}…`);
+
+  const llamada = new Llamada({
+    iceServers: estado.iceServers,
+    educado,
+    pistaAudio: pistaAudio(),
+    pistaVideo: pistaVideoActual(),
+    enviarSenal: (m) => senal.enviar(m),
+    eventos: {
+      alPista: (stream) => {
+        const video = $('#video-remoto');
+        if (video.srcObject !== stream) {
+          video.srcObject = stream;
+          reproducirRemoto(video);
+        }
+      },
+      alEstado: (e) => alCambiarConexion(e),
+      alCalidad: (c) => mostrarCalidad(c),
+      alReiniciar: () => ponerEstadoLlamada('Reconectando la llamada…'),
+      alAbrirCanal: () => {
+        $('#chat-texto').disabled = false;
+        $('#chat-enviar').disabled = false;
+        aplicarEstadoMedios();
+      },
+      alCerrarCanal: () => {
+        $('#chat-texto').disabled = true;
+        $('#chat-enviar').disabled = true;
+      },
+      alDatos: (d) => alRecibirDatos(d)
+    }
+  });
+  estado.llamada = llamada;
+  document.body.dataset.conexion = 'new';
+}
+
+function cerrarLlamada() {
+  estado.llamada?.cerrar();
+  estado.llamada = null;
+  $('#video-remoto').srcObject = null;
+  $('#etiqueta-remota').hidden = true;
+  $('#remoto-sin-video').hidden = true;
+  $('#chat-texto').disabled = true;
+  $('#chat-enviar').disabled = true;
+  document.body.dataset.conexion = 'cerrada';
+  mostrarCalidad({ nivel: 'ninguna' });
+}
+
+async function reproducirRemoto(video) {
+  try {
+    await video.play();
+  } catch {
+    // Sin un toque previo del usuario el navegador puede bloquear el sonido.
+    video.muted = true;
+    video.play().catch(() => {});
+    avisar('Toca la pantalla para activar el sonido.');
+    document.addEventListener(
+      'pointerdown',
+      () => {
+        video.muted = false;
+      },
+      { once: true }
+    );
+  }
+}
+
+function alCambiarConexion(conexion) {
+  document.body.dataset.conexion = conexion;
+  if (conexion === 'connected') {
+    ponerEstadoLlamada('En llamada');
+    ocultarAvisoEscenario();
+    $('#etiqueta-remota').hidden = false;
+    iniciarCronometro();
+  } else if (conexion === 'disconnected') {
+    ponerEstadoLlamada('La conexión está inestable. Intentando recuperarla…');
+  } else if (conexion === 'failed') {
+    ponerEstadoLlamada('Se cortó la llamada. Reconectando…');
+  } else if (conexion === 'connecting') {
+    ponerEstadoLlamada('Conectando…');
+  }
+}
+
+function ponerEstadoLlamada(texto) {
+  $('#estado-llamada').textContent = texto;
+}
+
+function mostrarAvisoEscenario(texto) {
+  $('#aviso-escenario-texto').textContent = texto;
+  $('#aviso-escenario').hidden = false;
+}
+
+function ocultarAvisoEscenario() {
+  $('#aviso-escenario').hidden = true;
+}
+
+const TEXTO_CALIDAD = { buena: 'Buena', regular: 'Regular', debil: 'Débil', ninguna: 'Sin datos' };
+
+function mostrarCalidad({ nivel, rtt = null, perdida = 0 }) {
+  const caja = $('#calidad');
+  caja.dataset.nivel = nivel;
+  $('#calidad-texto').textContent = TEXTO_CALIDAD[nivel];
+  caja.title =
+    nivel === 'ninguna'
+      ? 'Calidad de la conexión: sin datos todavía'
+      : `Calidad de la conexión: ${TEXTO_CALIDAD[nivel].toLowerCase()}. Latencia ${rtt ?? '—'} ms, pérdida de paquetes ${perdida} %.`;
+  caja.setAttribute('aria-label', caja.title);
+}
+
+function iniciarCronometro() {
+  if (!estado.inicio) {
+    estado.inicio = Date.now();
+    sessionStorage.setItem(almacen.inicio, String(estado.inicio));
+  }
+  if (estado.temporizadorCronometro) return;
+  const cronometro = $('#cronometro');
+  cronometro.classList.add('activo');
+  const pintar = () => {
+    cronometro.textContent = formatoDuracion(Date.now() - estado.inicio);
+  };
+  pintar();
+  estado.temporizadorCronometro = setInterval(pintar, 1000);
+}
+
+function duracionActual() {
+  return estado.inicio ? Date.now() - estado.inicio : 0;
+}
+
+// ---------------------------------------------------------------- chat y datos
+
+function alRecibirDatos(datos) {
+  if (datos.tipo === 'chat' && typeof datos.texto === 'string') {
+    agregarMensajeChat(datos.texto.slice(0, 1000), false);
+    if ($('#panel-chat').hidden) {
+      const insignia = $('#chat-insignia');
+      insignia.textContent = String(Number(insignia.textContent) + 1);
+      insignia.hidden = false;
+      avisar(`${estado.nombreOtro}: ${datos.texto.slice(0, 80)}`);
+    }
+  } else if (datos.tipo === 'estado') {
+    $('#remoto-silenciado').hidden = datos.microfono !== false;
+    const sinVideo = datos.camara === false;
+    $('#remoto-sin-video').hidden = !sinVideo;
+    $('#remoto-sin-video-texto').textContent = `${estado.nombreOtro} apagó la cámara`;
+  }
+}
+
+function agregarMensajeChat(texto, propio) {
+  const li = document.createElement('li');
+  li.className = propio ? 'mensaje-chat propio' : 'mensaje-chat';
+  const quien = document.createElement('span');
+  quien.className = 'mensaje-autor';
+  quien.textContent = `${propio ? 'Tú' : estado.nombreOtro} · ${formatoHora()}`;
+  const cuerpo = document.createElement('p');
+  cuerpo.textContent = texto;
+  li.append(quien, cuerpo);
+  $('#chat-mensajes').append(li);
+  $('#chat-vacio').hidden = true;
+  li.scrollIntoView({ block: 'end' });
+}
+
+$('#chat-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const campo = $('#chat-texto');
+  const texto = campo.value.trim();
+  if (!texto) return;
+  if (estado.llamada?.enviarDatos({ tipo: 'chat', texto })) {
+    agregarMensajeChat(texto, true);
+    campo.value = '';
+  } else {
+    avisar('El chat no está conectado todavía.');
+  }
+});
+
+// ---------------------------------------------------------------- paneles
+
+function abrirPanel(nombre) {
+  for (const otro of ['chat', 'notas']) {
+    const abierto = otro === nombre && $(`#panel-${otro}`).hidden;
+    $(`#panel-${otro}`).hidden = !abierto;
+    $(`#control-${otro}`).setAttribute('aria-expanded', String(abierto));
+    $(`#control-${otro}`).classList.toggle('activo', abierto);
+  }
+  document.body.classList.toggle('con-panel', !$('#panel-chat').hidden || !$('#panel-notas').hidden);
+  if (nombre === 'chat' && !$('#panel-chat').hidden) {
+    $('#chat-insignia').hidden = true;
+    $('#chat-insignia').textContent = '0';
+    if (!$('#chat-texto').disabled) $('#chat-texto').focus();
+  }
+  if (nombre === 'notas' && !$('#panel-notas').hidden) $('#nota-motivo').focus();
+}
+
+function cerrarPaneles() {
+  for (const nombre of ['chat', 'notas']) {
+    if (!$(`#panel-${nombre}`).hidden) {
+      abrirPanel(nombre);
+      $(`#control-${nombre}`).focus();
+    }
+  }
+}
+
+for (const boton of document.querySelectorAll('[data-cerrar-panel]')) boton.addEventListener('click', cerrarPaneles);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('con-panel')) cerrarPaneles();
+});
+
+// ---------------------------------------------------------------- notas (solo médico)
+
+const camposNotas = {
+  motivo: $('#nota-motivo'),
+  observaciones: $('#nota-observaciones'),
+  indicaciones: $('#nota-indicaciones')
+};
+
+function prepararNotas() {
+  const guardadas = Notas.leerNotas(salaId);
+  for (const [id, campo] of Object.entries(camposNotas)) campo.value = guardadas[id] ?? '';
+  if (guardadas.actualizado) $('#notas-guardado').textContent = `Guardado a las ${formatoHora(new Date(guardadas.actualizado))}`;
+
+  let temporizador;
+  for (const campo of Object.values(camposNotas)) {
+    campo.addEventListener('input', () => {
+      clearTimeout(temporizador);
+      $('#notas-guardado').textContent = 'Guardando…';
+      temporizador = setTimeout(() => {
+        const ok = Notas.guardarNotas(salaId, notasActuales());
+        $('#notas-guardado').textContent = ok
+          ? `Guardado a las ${formatoHora()}`
+          : 'No se pudo guardar: el navegador no permite almacenamiento local.';
+      }, 400);
+    });
+  }
+}
+
+function notasActuales() {
+  return Object.fromEntries(Object.entries(camposNotas).map(([id, campo]) => [id, campo.value]));
+}
+
+function descargarNotas() {
+  const nombrePaciente = estado.nombreOtro || estado.nombrePaciente;
+  const texto = Notas.notasEnTexto({
+    notas: notasActuales(),
+    nombreMedico: estado.nombreMedico,
+    nombrePaciente,
+    duracionMs: estado.duracionFinal ?? duracionActual()
+  });
+  Notas.descargarTexto(Notas.nombreArchivo(nombrePaciente), texto);
+}
+
+function mostrarResumen() {
+  const notas = notasActuales();
+  Notas.guardarNotas(salaId, notas);
+  $('#resumen-paciente').textContent = estado.nombreOtro || estado.nombrePaciente || 'No llegó a entrar';
+  $('#resumen-duracion').textContent = estado.inicio ? formatoDuracion(estado.duracionFinal) : 'La llamada no llegó a conectarse';
+  $('#resumen-fecha').textContent = formatoFecha();
+
+  const lista = $('#resumen-notas');
+  lista.replaceChildren();
+  for (const { id, titulo } of Notas.CAMPOS) {
+    const dt = document.createElement('dt');
+    dt.textContent = titulo;
+    const dd = document.createElement('dd');
+    dd.textContent = notas[id]?.trim() || 'Sin anotar';
+    dd.classList.toggle('vacio', !notas[id]?.trim());
+    lista.append(dt, dd);
+  }
+  mostrarVista('resumen');
+  $('#titulo-resumen').focus();
+}
+
+// ---------------------------------------------------------------- sala de espera (médico)
+
+function pintarEspera() {
+  const lista = $('#lista-espera');
+  lista.replaceChildren();
+  for (const persona of estado.espera) {
+    const li = document.createElement('li');
+    const datos = document.createElement('div');
+    const nombre = document.createElement('strong');
+    nombre.textContent = persona.nombre;
+    const desde = document.createElement('span');
+    desde.textContent = `Esperando desde las ${formatoHora(new Date(persona.desde))}`;
+    datos.append(nombre, desde);
+
+    const admitir = document.createElement('button');
+    admitir.type = 'button';
+    admitir.className = 'boton boton-principal boton-chico';
+    admitir.textContent = 'Admitir';
+    admitir.setAttribute('aria-label', `Admitir a ${persona.nombre}`);
+    admitir.disabled = estado.pacienteEnLlamada;
+    if (estado.pacienteEnLlamada) admitir.title = 'Ya hay un paciente en la consulta';
+    admitir.addEventListener('click', () => senal.enviar({ tipo: 'admitir', id: persona.id }));
+
+    const rechazar = document.createElement('button');
+    rechazar.type = 'button';
+    rechazar.className = 'boton boton-chico';
+    rechazar.textContent = 'Rechazar';
+    rechazar.setAttribute('aria-label', `Rechazar a ${persona.nombre}`);
+    rechazar.addEventListener('click', () => senal.enviar({ tipo: 'rechazar', id: persona.id }));
+
+    const acciones = document.createElement('div');
+    acciones.className = 'acciones-espera';
+    acciones.append(admitir, rechazar);
+    li.append(datos, acciones);
+    lista.append(li);
+  }
+  $('#lista-vacia').hidden = estado.espera.length > 0;
+
+  const cantidad = estado.espera.length;
+  document.title = cantidad && !estado.pacienteEnLlamada ? `(${cantidad}) Sala de espera · Teleconsulta` : 'Teleconsulta · Sala';
+
+  // Durante la llamada, quien llegue a la sala de espera aparece en una banda.
+  const banda = $('#banda-espera');
+  banda.hidden = !(estado.pacienteEnLlamada && cantidad > 0);
+  $('#banda-espera-texto').textContent =
+    cantidad === 1 ? `${estado.espera[0].nombre} está en la sala de espera` : `${cantidad} personas en la sala de espera`;
+  if (!estado.pacienteEnLlamada) $('#panel-espera').hidden = false;
+  else if (cantidad === 0) cerrarEsperaFlotante();
+}
+
+function cerrarEsperaFlotante() {
+  $('#panel-espera').classList.remove('flotante');
+  $('#panel-espera').hidden = estado.pacienteEnLlamada;
+  $('#banda-ver').textContent = 'Ver';
+}
+
+$('#banda-ver').addEventListener('click', () => {
+  const panel = $('#panel-espera');
+  if (panel.hidden) {
+    panel.hidden = false;
+    panel.classList.add('flotante');
+    $('#banda-ver').textContent = 'Ocultar';
+  } else {
+    cerrarEsperaFlotante();
+  }
+});
+
+function prepararEnlace() {
+  const enlace = `${location.origin}/c/${salaId}`;
+  $('#enlace-sala').value = enlace;
+  $('#whatsapp-sala').href = enlaceWhatsApp({
+    enlace,
+    nombreMedico: estado.nombreMedico,
+    nombrePaciente: estado.nombrePaciente
+  });
+}
+
+$('#copiar-sala').addEventListener('click', async () => {
+  const ok = await copiar($('#enlace-sala').value, $('#enlace-sala'));
+  avisar(ok ? 'Enlace copiado.' : 'No se pudo copiar. Selecciona el enlace y cópialo a mano.');
+});
+
+// ---------------------------------------------------------------- paciente
+
+function entrarComoPaciente() {
+  const nombre = sessionStorage.getItem(almacen.nombre) || $('#nombre-paciente').value.trim();
+  const clave = sessionStorage.getItem(almacen.clave);
+  senal.enviar({ tipo: 'entrar_paciente', sala: salaId, nombre, ...(clave ? { clave } : {}) });
+}
+
+$('#form-entrar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const error = $('#error-entrar');
+  const nombre = $('#nombre-paciente').value.trim();
+  error.hidden = true;
+  if (!nombre) {
+    error.textContent = 'Escribe tu nombre para que el médico sepa quién eres.';
+    error.hidden = false;
+    $('#nombre-paciente').focus();
+    return;
+  }
+  if (!senal.abierta) {
+    error.textContent = 'No hay conexión con el servidor. Revisa tu internet; seguimos intentando.';
+    error.hidden = false;
+    return;
+  }
+  sessionStorage.setItem(almacen.nombre, nombre);
+  estado.pidioEntrar = true;
+  $('#boton-entrar').disabled = true;
+  entrarComoPaciente();
+});
+
+$('#salir-espera').addEventListener('click', () => {
+  senal.enviar({ tipo: 'colgar' });
+});
+
+$('#volver-entrar').addEventListener('click', () => location.reload());
+
+// ---------------------------------------------------------------- mensajes del servidor
+
+const ERRORES_FINALES = {
+  sala_no_existe: ['Esta consulta no está disponible', 'El enlace no existe o la consulta ya terminó. Pide un enlace nuevo a tu médico.'],
+  token_invalido: ['Enlace de médico no válido', 'La clave de este enlace no corresponde a la consulta. Crea una consulta nueva desde la página de inicio.'],
+  sesion_reemplazada: ['Abriste la consulta en otra ventana', 'Esta ventana se desconectó porque la consulta se abrió en otra pestaña o dispositivo.']
+};
+
+senal
+  .en('error', (m) => {
+    if (ERRORES_FINALES[m.codigo]) {
+      terminarTodo();
+      sessionStorage.removeItem(almacen.clave);
+      const [titulo, texto] = ERRORES_FINALES[m.codigo];
+      mostrarMensaje(titulo, texto);
+      return;
+    }
+    if (m.codigo === 'espera_llena') {
+      estado.pidioEntrar = false;
+      $('#boton-entrar').disabled = false;
+      $('#error-entrar').textContent = m.mensaje;
+      $('#error-entrar').hidden = false;
+      return;
+    }
+    if (m.codigo === 'demasiados_mensajes') return;
+    avisar(m.mensaje);
+  })
+  .en('par_listo', (m) => iniciarLlamada(m.educado, m.nombre))
+  .en('offer', (m) => estado.llamada?.recibirSenal(m))
+  .en('answer', (m) => estado.llamada?.recibirSenal(m))
+  .en('candidate', (m) => estado.llamada?.recibirSenal(m));
+
+if (esMedico) {
+  senal
+    .en('bienvenida', (m) => {
+      estado.nombreMedico = m.nombreMedico;
+      estado.nombrePaciente = m.nombrePaciente;
+      estado.espera = m.espera;
+      estado.pacienteEnLlamada = Boolean(m.paciente);
+      if (m.paciente) estado.nombreOtro = m.paciente.nombre;
+      prepararEnlace();
+      $('#titulo-llamada').textContent = m.paciente
+        ? `Consulta con ${m.paciente.nombre}`
+        : m.nombrePaciente
+          ? `Consulta con ${m.nombrePaciente}`
+          : 'Consulta';
+      if (!m.paciente) ponerEstadoLlamada('Esperando al paciente');
+      $('#panel-espera').hidden = estado.pacienteEnLlamada;
+      pintarEspera();
+    })
+    .en('espera', (m) => {
+      const antes = new Set(estado.espera.map((p) => p.id));
+      estado.espera = m.lista;
+      const nuevo = m.lista.find((p) => !antes.has(p.id));
+      if (nuevo) avisar(`${nuevo.nombre} entró a la sala de espera.`);
+      pintarEspera();
+    })
+    .en('paciente_admitido', (m) => {
+      estado.pacienteEnLlamada = true;
+      estado.nombreOtro = m.nombre;
+      $('#panel-espera').hidden = true;
+      pintarEspera();
+    })
+    .en('paciente_salio', (m) => {
+      pacienteFuera(`${m.nombre} salió de la consulta.`);
+    })
+    .en('paciente_desconectado', (m) => {
+      pacienteFuera(`Se perdió la conexión con ${m.nombre}. Si vuelve a abrir el enlace, entrará directo.`);
+    })
+    .en('finalizada', (m) => {
+      if (estado.terminado) return;
+      estado.duracionFinal = duracionActual();
+      terminarTodo();
+      if (m.motivo === 'vencida') {
+        mostrarMensaje('La consulta venció', 'La sala estuvo abierta demasiado tiempo y se cerró. Tus notas siguen en este navegador.');
+      } else {
+        mostrarResumen();
+      }
+    });
+} else {
+  senal
+    .en('sala', (m) => {
+      estado.nombreMedico = m.nombreMedico;
+      $('#previa-consulta').textContent = `Consulta con ${m.nombreMedico}`;
+      const campo = $('#nombre-paciente');
+      if (!campo.value) campo.value = sessionStorage.getItem(almacen.nombre) || m.nombrePaciente || '';
+    })
+    .en('en_espera', (m) => {
+      estado.nombreMedico = m.nombreMedico;
+      sessionStorage.setItem(almacen.clave, m.clave);
+      $('#espera-consulta').textContent = `Consulta con ${m.nombreMedico}`;
+      $('#espera-mensaje').textContent = m.medicoConectado
+        ? `${m.nombreMedico} ya está en línea y te admitirá en un momento.`
+        : `${m.nombreMedico} todavía no entra. Te admitirá cuando llegue.`;
+      mostrarVista('espera');
+      document.title = 'Sala de espera · Teleconsulta';
+    })
+    .en('medico_conectado', () => {
+      if (document.body.dataset.vista === 'espera') {
+        $('#espera-mensaje').textContent = `${estado.nombreMedico} ya está en línea y te admitirá en un momento.`;
+      }
+    })
+    .en('medico_desconectado', () => {
+      if (document.body.dataset.vista === 'espera') {
+        $('#espera-mensaje').textContent = `${estado.nombreMedico} se desconectó un momento. Espera aquí.`;
+      } else {
+        cerrarLlamada();
+        ponerEstadoLlamada('El médico perdió la conexión');
+        mostrarAvisoEscenario(`${estado.nombreMedico} perdió la conexión. Espera, la llamada sigue cuando vuelva.`);
+      }
+    })
+    .en('admitido', (m) => {
+      estado.nombreMedico = m.nombreMedico;
+      sessionStorage.setItem(almacen.clave, m.clave);
+      estado.detenerMedidor();
+      mostrarVista('llamada');
+      document.title = 'En consulta · Teleconsulta';
+      $('#titulo-llamada').textContent = `Consulta con ${m.nombreMedico}`;
+      mostrarAvisoEscenario(`Conectando con ${m.nombreMedico}…`);
+    })
+    .en('rechazado', () => {
+      terminarTodo();
+      sessionStorage.removeItem(almacen.clave);
+      mostrarMensaje(
+        'No se pudo entrar a la consulta',
+        'El médico no aceptó tu ingreso a esta sala. Si crees que es un error, comunícate con el consultorio.'
+      );
+    })
+    .en('saliste', () => {
+      terminarTodo();
+      sessionStorage.removeItem(almacen.clave);
+      mostrarMensaje('Saliste de la consulta', 'Si fue sin querer, puedes volver a entrar. Pasarás otra vez por la sala de espera.', {
+        volver: true
+      });
+    })
+    .en('finalizada', () => {
+      if (estado.terminado) return;
+      terminarTodo();
+      sessionStorage.removeItem(almacen.clave);
+      const nombre = sessionStorage.getItem(almacen.nombre);
+      mostrarMensaje(
+        'La consulta terminó',
+        `${nombre ? `Gracias, ${nombre}. ` : 'Gracias. '}${estado.nombreMedico || 'El médico'} cerró la consulta. Ya puedes cerrar esta ventana.`
+      );
+    });
+}
+
+function pacienteFuera(texto) {
+  estado.pacienteEnLlamada = false;
+  cerrarLlamada();
+  avisar(texto);
+  ponerEstadoLlamada('Esperando al paciente');
+  cerrarEsperaFlotante();
+  pintarEspera();
+}
+
+// ---------------------------------------------------------------- controles
+
+$('#previa-microfono').addEventListener('click', alternarMicrofono);
+$('#previa-camara').addEventListener('click', alternarCamara);
+$('#control-microfono').addEventListener('click', alternarMicrofono);
+$('#control-camara').addEventListener('click', alternarCamara);
+$('#control-pantalla').addEventListener('click', alternarPantalla);
+$('#control-chat').addEventListener('click', () => abrirPanel('chat'));
+$('#control-notas').addEventListener('click', () => abrirPanel('notas'));
+$('#descargar-notas-llamada').addEventListener('click', descargarNotas);
+$('#descargar-notas').addEventListener('click', descargarNotas);
+$('#reintentar-medios').addEventListener('click', () => reintentarMedios($('#alerta-medios')));
+$('#reintentar-medios-llamada').addEventListener('click', () => reintentarMedios($('#alerta-llamada')));
+
+$('#borrar-notas').addEventListener('click', () => {
+  Notas.borrarNotas(salaId);
+  for (const campo of Object.values(camposNotas)) campo.value = '';
+  for (const dd of document.querySelectorAll('#resumen-notas dd')) {
+    dd.textContent = 'Borrado';
+    dd.classList.add('vacio');
+  }
+  $('#borrar-notas').disabled = true;
+  $('#borrar-notas').textContent = 'Notas borradas';
+});
+
+$('#control-colgar').addEventListener('click', () => {
+  if (esMedico) {
+    $('#dialogo-colgar').showModal();
+  } else {
+    senal.enviar({ tipo: 'colgar' }) || $('#control-colgar').dispatchEvent(new Event('sin-red'));
+  }
+});
+
+// Si el paciente cuelga sin conexión con el servidor, se cierra igual.
+$('#control-colgar').addEventListener('sin-red', () => {
+  terminarTodo();
+  mostrarMensaje('Saliste de la consulta', 'Puedes volver a entrar con el mismo enlace.', { volver: true });
+});
+
+$('#dialogo-colgar').addEventListener('close', () => {
+  if ($('#dialogo-colgar').returnValue !== 'terminar') return;
+  estado.duracionFinal = duracionActual();
+  senal.enviar({ tipo: 'colgar' });
+  terminarTodo();
+  mostrarResumen();
+});
+
+async function reintentarMedios(alerta) {
+  await prepararMedios(alerta);
+  if (estado.llamada) {
+    await estado.llamada.cambiarAudio(pistaAudio());
+    await estado.llamada.cambiarVideo(pistaVideoActual());
+  }
+  if (!esMedico && document.body.dataset.vista === 'previa') {
+    estado.detenerMedidor();
+    estado.detenerMedidor = medirNivel(estado.stream, $('#medidor-nivel'));
+  }
+}
+
+// El video propio se puede arrastrar con el mouse o el dedo, y mover con las flechas.
+function hacerMovible(elemento, contenedor) {
+  const margen = 12;
+  let arrastre = null;
+
+  function colocar(x, y) {
+    const maxX = contenedor.clientWidth - elemento.offsetWidth - margen;
+    const maxY = contenedor.clientHeight - elemento.offsetHeight - margen;
+    elemento.style.left = `${Math.max(margen, Math.min(maxX, x))}px`;
+    elemento.style.top = `${Math.max(margen, Math.min(maxY, y))}px`;
+    elemento.style.right = 'auto';
+    elemento.style.bottom = 'auto';
+  }
+
+  elemento.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    arrastre = { x: e.clientX, y: e.clientY, izquierda: elemento.offsetLeft, arriba: elemento.offsetTop };
+    elemento.setPointerCapture(e.pointerId);
+    elemento.classList.add('moviendo');
+  });
+  elemento.addEventListener('pointermove', (e) => {
+    if (arrastre) colocar(arrastre.izquierda + e.clientX - arrastre.x, arrastre.arriba + e.clientY - arrastre.y);
+  });
+  const soltar = () => {
+    arrastre = null;
+    elemento.classList.remove('moviendo');
+  };
+  elemento.addEventListener('pointerup', soltar);
+  elemento.addEventListener('pointercancel', soltar);
+
+  elemento.addEventListener('keydown', (e) => {
+    const paso = e.shiftKey ? 64 : 16;
+    const movimiento = { ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, -paso], ArrowDown: [0, paso] }[e.key];
+    if (!movimiento) return;
+    e.preventDefault();
+    colocar(elemento.offsetLeft + movimiento[0], elemento.offsetTop + movimiento[1]);
+  });
+
+  new ResizeObserver(() => {
+    if (elemento.style.left) colocar(elemento.offsetLeft, elemento.offsetTop);
+  }).observe(contenedor);
+}
+
+// ---------------------------------------------------------------- arranque
+
+async function arrancar() {
+  if (!/^[a-z0-9]{10}$/.test(salaId)) {
+    mostrarMensaje('Enlace incompleto', 'Revisa que hayas copiado el enlace completo de la consulta.');
+    return;
+  }
+  // En celulares no se puede compartir pantalla desde el navegador.
+  const tactil = matchMedia('(pointer: coarse)').matches;
+  if (!navigator.mediaDevices?.getDisplayMedia || tactil) $('#control-pantalla').hidden = true;
+  hacerMovible($('#local'), $('#escenario'));
+
+  try {
+    const config = await (await fetch('/config')).json();
+    estado.iceServers = config.iceServers;
+  } catch {
+    estado.iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+  }
+
+  if (esMedico) {
+    prepararNotas();
+    mostrarVista('llamada');
+    ponerEstadoLlamada('Conectando con el servidor…');
+    await prepararMedios($('#alerta-llamada'));
+    senal.conectar();
+  } else {
+    mostrarVista('previa');
+    senal.conectar();
+    await prepararMedios($('#alerta-medios'));
+    estado.detenerMedidor = medirNivel(estado.stream, $('#medidor-nivel'));
+  }
+}
+
+arrancar();
