@@ -4,6 +4,8 @@
 
 Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin instalar nada. El médico crea la consulta y le envía el enlace al paciente por WhatsApp. El paciente revisa su cámara, entra a la sala de espera y el médico lo admite. La llamada va directo entre los dos navegadores con WebRTC; el servidor solo los presenta.
 
+**Demo en vivo:** https://68-211-145-136.sslip.io. Crea una consulta y abre el enlace del paciente en otro dispositivo o en otra ventana. Corre en un VPS propio, publicado con [autoalojado](https://github.com/MarSalvatore28/autoalojado).
+
 ![Médico en la llamada con las notas abiertas](docs/capturas/medico-en-llamada.jpg)
 
 ## Qué hace
