@@ -65,6 +65,14 @@ ICE_SERVERS='[{"urls":"stun:stun.l.google.com:19302"},{"urls":"turn:turn.midomin
 
 El navegador la recibe en `GET /config`.
 
+Con un usuario y clave fijos, cualquiera que lea `/config` puede usar tu TURN. Es mejor darle a coturn un secreto (`use-auth-secret` y `static-auth-secret` en `turnserver.conf`) y pasarle el mismo a la app:
+
+```bash
+TURN_SECRET='el-mismo-secreto-de-coturn' TURN_URLS='turn:turn.midominio.ec:3478?transport=udp,turn:turn.midominio.ec:3478?transport=tcp' npm start
+```
+
+Así, cada vez que alguien abre la sala, `/config` entrega un usuario que vence en una hora y una clave firmada con ese secreto. coturn la verifica sin consultar a la app y la rechaza cuando vence. La demo en vivo funciona así, con coturn en el mismo servidor.
+
 ## Estructura
 
 ```
@@ -80,6 +88,7 @@ src/salas.js         salas, sala de espera y permisos (sin dependencias)
 src/mensajes.js      validación de los mensajes del WebSocket
 src/limitador.js     límite de mensajes por conexión
 src/servidor.js      Express, WebSocket y rutas /config y /salud
+src/turn.js          credenciales temporales para un TURN propio (coturn)
 test/                pruebas unitarias y de integración
 ```
 
@@ -99,6 +108,8 @@ El navegador solo deja usar la cámara en `https://` o en `localhost`. Para prob
 |---|---|---|
 | `PORT` | Puerto del servidor | `3000` |
 | `ICE_SERVERS` | Servidores STUN y TURN en JSON | STUN público de Google |
+| `TURN_SECRET` | Secreto compartido con coturn para generar credenciales temporales | sin TURN |
+| `TURN_URLS` | URL `turn:` separadas por comas | sin TURN |
 | `SALA_INACTIVIDAD_MIN` | Minutos sin nadie conectado antes de borrar una sala | `30` |
 
 `GET /salud` devuelve el estado del servidor, el número de salas y conexiones, para monitoreo.

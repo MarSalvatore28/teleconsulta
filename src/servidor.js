@@ -5,6 +5,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Salas } from './salas.js';
 import { validarMensaje, TAMANO_MAXIMO } from './mensajes.js';
 import { Limitador } from './limitador.js';
+import { credencialesTurn } from './turn.js';
 
 const CARPETA_PUBLICA = fileURLToPath(new URL('../public/', import.meta.url));
 const ICE_POR_DEFECTO = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -47,6 +48,7 @@ function cabecerasSeguras(req, res, next) {
 
 export function crearServidor({
   iceServers = ICE_POR_DEFECTO,
+  turn = null,
   opcionesSalas = {},
   limite = { capacidad: 60, porSegundo: 20 },
   intervaloLimpiezaMs = 60 * 1000,
@@ -60,7 +62,8 @@ export function crearServidor({
   app.use(cabecerasSeguras);
 
   app.get('/config', (req, res) => {
-    res.set('Cache-Control', 'no-store').json({ iceServers });
+    const lista = turn ? [...iceServers, credencialesTurn(turn)] : iceServers;
+    res.set('Cache-Control', 'no-store').json({ iceServers: lista });
   });
 
   app.get('/salud', (req, res) => {
