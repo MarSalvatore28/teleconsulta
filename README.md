@@ -11,12 +11,12 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 **Para el médico**
 - Crea la consulta con su nombre y el del paciente, y recibe el enlace para copiarlo o enviarlo por WhatsApp con el mensaje ya escrito.
 - Ve quién está en la sala de espera y lo admite o lo rechaza.
-- Toma notas durante la llamada (motivo, observaciones, indicaciones). Se guardan solas en su navegador y se descargan en `.txt` al terminar.
+- Toma notas durante la llamada en una ficha con los datos del paciente (motivo, observaciones, indicaciones). Se guardan solas en su navegador y se descargan en `.txt` al terminar.
 - Al colgar ve un resumen con la duración y las notas.
 
 **Para el paciente**
 - Abre el enlace, ve su cámara y un medidor del micrófono antes de entrar.
-- Escribe su nombre y espera a que lo admitan. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
+- Escribe su nombre y espera a que lo admitan. La sala de espera le muestra su cámara, cuánto lleva esperando y qué pasa después. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
 - Puede usar el celular.
 
 **En la llamada, los dos**
@@ -37,6 +37,7 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 | Parte | Tecnología |
 |---|---|
 | Interfaz | HTML, CSS y JavaScript sin frameworks ni compilación |
+| Tipografía | Atkinson Hyperlegible Next y Mono, autoalojadas en `public/fonts/` (licencia OFL) |
 | Video y chat | WebRTC (`RTCPeerConnection`, `RTCDataChannel`) |
 | Señalización | Node.js con el paquete `ws` |
 | Archivos estáticos y `/config` | Express |
@@ -67,6 +68,8 @@ El navegador la recibe en `GET /config`.
 public/              páginas, estilos y JavaScript del navegador
   index.html         crear la consulta
   sala.html          vista previa, sala de espera, llamada y resumen
+  css/estilos.css    estilos de todas las vistas
+  fonts/             tipografías woff2 y sus licencias OFL
   js/llamada.js      RTCPeerConnection con perfect negotiation, estadísticas e ICE restart
   js/sala.js         lógica de la página de la sala
   js/notas.js        notas del médico en localStorage y exportación a .txt

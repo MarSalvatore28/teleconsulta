@@ -32,7 +32,8 @@ const estado = {
   inicio: Number(sessionStorage.getItem(almacen.inicio)) || null,
   terminado: false,
   detenerMedidor: () => {},
-  temporizadorCronometro: null
+  temporizadorCronometro: null,
+  temporizadorEspera: null
 };
 
 const senal = new Senal({
@@ -56,6 +57,24 @@ const senal = new Senal({
 function mostrarVista(nombre) {
   for (const vista of document.querySelectorAll('.vista')) vista.hidden = vista.id !== `vista-${nombre}`;
   document.body.dataset.vista = nombre;
+  if (nombre !== 'espera') detenerRelojEspera();
+}
+
+// Cuánto lleva el paciente en la sala de espera.
+function iniciarRelojEspera() {
+  if (estado.temporizadorEspera) return;
+  const desde = Date.now();
+  $('#espera-desde').textContent = `desde las ${formatoHora(new Date(desde))}`;
+  const pintar = () => {
+    $('#espera-tiempo').textContent = formatoDuracion(Date.now() - desde);
+  };
+  pintar();
+  estado.temporizadorEspera = setInterval(pintar, 1000);
+}
+
+function detenerRelojEspera() {
+  clearInterval(estado.temporizadorEspera);
+  estado.temporizadorEspera = null;
 }
 
 function mostrarMensaje(titulo, texto, { volver = false } = {}) {
@@ -139,6 +158,7 @@ function aplicarEstadoMedios() {
 
   const sinVideo = !estado.pistaPantalla && !camActiva;
   $('#previa-sin-video').hidden = !sinVideo;
+  $('#previa-sin-video span').textContent = camara ? 'Cámara apagada' : 'Sin acceso a la cámara';
   $('#local-apagado').hidden = !sinVideo;
   $('#medidor-ayuda').textContent = !audio
     ? 'No hay micrófono disponible.'
@@ -202,6 +222,7 @@ function iniciarLlamada(educado, nombreOtro) {
   $('#nombre-remoto').textContent = nombreOtro;
   $('#avatar-remoto').textContent = iniciales(nombreOtro).toUpperCase();
   $('#titulo-llamada').textContent = `Consulta con ${nombreOtro}`;
+  if (esMedico) $('#ficha-paciente').textContent = nombreOtro;
   ponerEstadoLlamada('Conectando…');
   if (!esMedico) mostrarAvisoEscenario(`Conectando con ${nombreOtro}…`);
 
@@ -416,6 +437,7 @@ const camposNotas = {
 };
 
 function prepararNotas() {
+  $('#ficha-fecha').textContent = formatoFecha();
   const guardadas = Notas.leerNotas(salaId);
   for (const [id, campo] of Object.entries(camposNotas)) campo.value = guardadas[id] ?? '';
   if (guardadas.actualizado) $('#notas-guardado').textContent = `Guardado a las ${formatoHora(new Date(guardadas.actualizado))}`;
@@ -482,7 +504,7 @@ function pintarEspera() {
     const nombre = document.createElement('strong');
     nombre.textContent = persona.nombre;
     const desde = document.createElement('span');
-    desde.textContent = `Esperando desde las ${formatoHora(new Date(persona.desde))}`;
+    desde.textContent = `en espera desde las ${formatoHora(new Date(persona.desde))}`;
     datos.append(nombre, desde);
 
     const admitir = document.createElement('button');
@@ -496,7 +518,7 @@ function pintarEspera() {
 
     const rechazar = document.createElement('button');
     rechazar.type = 'button';
-    rechazar.className = 'boton boton-chico';
+    rechazar.className = 'boton boton-texto boton-chico';
     rechazar.textContent = 'Rechazar';
     rechazar.setAttribute('aria-label', `Rechazar a ${persona.nombre}`);
     rechazar.addEventListener('click', () => senal.enviar({ tipo: 'rechazar', id: persona.id }));
@@ -630,6 +652,8 @@ if (esMedico) {
       estado.pacienteEnLlamada = Boolean(m.paciente);
       if (m.paciente) estado.nombreOtro = m.paciente.nombre;
       prepararEnlace();
+      $('#ficha-medico').textContent = m.nombreMedico || '—';
+      $('#ficha-paciente').textContent = m.paciente?.nombre || m.nombrePaciente || '—';
       $('#titulo-llamada').textContent = m.paciente
         ? `Consulta con ${m.paciente.nombre}`
         : m.nombrePaciente
@@ -684,6 +708,7 @@ if (esMedico) {
         ? `${m.nombreMedico} ya está en línea y te admitirá en un momento.`
         : `${m.nombreMedico} todavía no entra. Te admitirá cuando llegue.`;
       mostrarVista('espera');
+      iniciarRelojEspera();
       document.title = 'Sala de espera · Teleconsulta';
     })
     .en('medico_conectado', () => {
