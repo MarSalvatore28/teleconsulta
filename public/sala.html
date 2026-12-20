@@ -52,12 +52,12 @@
   </svg>
 
   <!-- Cargando -->
-  <section class="vista vista-centrada" id="vista-cargando" aria-live="polite">
+  <main class="vista vista-centrada" id="vista-cargando" aria-live="polite">
     <p class="cargando">Preparando la sala…</p>
-  </section>
+  </main>
 
   <!-- Paciente: vista previa de cámara y micrófono -->
-  <section class="vista vista-previa" id="vista-previa" hidden aria-labelledby="titulo-previa">
+  <main class="vista vista-previa" id="vista-previa" hidden aria-labelledby="titulo-previa">
     <div class="previa-escena">
       <div class="previa-video">
         <video id="video-previa" autoplay playsinline muted></video>
@@ -117,10 +117,10 @@
       </div>
       <p class="nota-privacidad">Tu video no se graba. La llamada va directo entre tu equipo y el del médico. <a href="/privacidad#privacidad" target="_blank" rel="noopener">Aviso de privacidad</a></p>
     </div>
-  </section>
+  </main>
 
   <!-- Paciente: sala de espera -->
-  <section class="vista vista-espera" id="vista-espera" hidden aria-labelledby="titulo-espera">
+  <main class="vista vista-espera" id="vista-espera" hidden aria-labelledby="titulo-espera">
     <div class="espera-texto">
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
       <div class="espera-contenido">
@@ -152,10 +152,10 @@
       </div>
       <figcaption>Así te verán al entrar</figcaption>
     </figure>
-  </section>
+  </main>
 
   <!-- Llamada (médico y paciente) -->
-  <section class="vista vista-llamada" id="vista-llamada" hidden aria-label="Consulta en curso">
+  <main class="vista vista-llamada" id="vista-llamada" hidden aria-label="Consulta en curso">
     <header class="barra-llamada">
       <div class="barra-izquierda">
         <img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">
@@ -174,7 +174,7 @@
     </header>
 
     <div class="cuerpo-llamada">
-      <main class="escenario" id="escenario">
+      <div class="escenario" id="escenario">
         <video id="video-remoto" autoplay playsinline></video>
         <div class="remoto-sin-video" id="remoto-sin-video" hidden>
           <span class="avatar" id="avatar-remoto" aria-hidden="true"></span>
@@ -231,7 +231,7 @@
           <p id="banda-espera-texto"></p>
           <button class="boton boton-chico" type="button" id="banda-ver">Ver</button>
         </div>
-      </main>
+      </div>
 
       <aside class="panel" id="panel-chat" hidden aria-labelledby="titulo-chat">
         <header class="panel-cabecera">
@@ -433,10 +433,10 @@
     </footer>
 
     <div class="banda-red" id="banda-red" role="status" hidden>Se perdió la conexión con el servidor. Reconectando…</div>
-  </section>
+  </main>
 
   <!-- Médico: resumen al terminar -->
-  <section class="vista vista-documento" id="vista-resumen" hidden aria-labelledby="titulo-resumen">
+  <main class="vista vista-documento" id="vista-resumen" hidden aria-labelledby="titulo-resumen">
     <div class="documento">
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
       <div class="resumen">
@@ -467,10 +467,10 @@
         </div>
       </div>
     </div>
-  </section>
+  </main>
 
   <!-- Paciente: cierre, y errores para ambos -->
-  <section class="vista vista-mensaje" id="vista-mensaje" hidden aria-labelledby="titulo-mensaje" data-tipo="alerta">
+  <main class="vista vista-mensaje" id="vista-mensaje" hidden aria-labelledby="titulo-mensaje" data-tipo="alerta">
     <div class="mensaje-senal">
       <p class="marca"><img class="marca-signo" src="/favicon.svg" alt="" width="28" height="28">Teleconsulta</p>
       <div class="placa" aria-hidden="true">
@@ -496,7 +496,7 @@
       </div>
       <p class="nota-privacidad" id="mensaje-nota" hidden></p>
     </div>
-  </section>
+  </main>
 
   <dialog class="dialogo" id="dialogo-colgar" aria-labelledby="dialogo-titulo">
     <form method="dialog">

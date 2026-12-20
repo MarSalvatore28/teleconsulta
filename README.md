@@ -22,13 +22,15 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 
 **Para el paciente**
 - Abre el enlace, ve su cámara y un medidor del micrófono antes de entrar.
-- Escribe su nombre y espera a que lo admitan. La sala de espera le muestra su cámara, cuánto lleva esperando y qué pasa después. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
+- Antes de entrar marca una casilla: acepta la consulta por video y leyó el consentimiento y el aviso de privacidad ([`/privacidad`](public/privacidad.html)). El servidor no deja entrar sin esa aceptación y la bitácora del médico la registra con su versión. El texto es de la demo y está pendiente de revisión legal.
+- Escribe su nombre y espera a que lo admitan. Si pulsa «Entrar» mientras la página todavía se conecta, entra sola apenas haya conexión. La sala de espera le muestra su cámara, cuánto lleva esperando y qué pasa después. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
 - Recibe los documentos que emite el médico, con un aviso. Los abre en un panel, los imprime o los guarda en PDF, uno por uno o todos en un solo archivo. Solo puede verlos: no los edita.
 - Al terminar ve con quién fue la consulta, cuánto duró, la fecha y sus documentos. Si intenta cerrar la pestaña sin guardarlos, el navegador le pregunta antes.
 - Puede usar el celular. Si la cámara del médico es horizontal, el video se muestra entero en vez de recortarle la cara.
 
 **En la llamada, los dos**
 - Silencian el micrófono o apagan la cámara; el otro ve el aviso.
+- Eligen cámara, micrófono y parlante (con medidor y «Probar sonido») antes de entrar, en la sala de espera o en plena llamada. El navegador lo recuerda para la próxima vez.
 - Comparten pantalla (en computadora).
 - Chatean por un canal de datos directo.
 - Ven el tiempo de la consulta y la calidad de la conexión (latencia y pérdida de paquetes).
@@ -65,6 +67,7 @@ Algunas decisiones:
 - **Token de médico.** Al crear la consulta, el servidor genera un token aleatorio y guarda solo su hash SHA-256; lo compara en tiempo constante. El token va después del `#` en el enlace del médico, así que el navegador no lo manda en las peticiones HTTP. Con el enlace del paciente nadie puede entrar como médico ni saltarse la sala de espera.
 - **Las notas no salen del navegador.** Se guardan en `localStorage` y se descargan como texto. No viajan por el WebSocket ni por el canal de datos, y la interfaz lo dice al lado del formulario. En un equipo compartido conviene borrarlas al terminar; el resumen tiene un botón para eso.
 - **El servidor solo reenvía.** Las salas viven en memoria y vencen tras 30 minutos sin nadie conectado. Cada sala admite un médico y un paciente. Cada mensaje se valida (tipo, campos, tamaño) y `offer`, `answer` y `candidate` solo pasan entre los dos participantes admitidos. Hay un límite de mensajes por conexión.
+- **Límites por origen e IP.** El WebSocket solo acepta conexiones abiertas desde la propia página (cabecera `Origin`), para que otra web no pueda usarlo a nombre de quien la visita. Por IP hay un máximo de conexiones abiertas, de salas abiertas y de salas nuevas por hora, así un script no llena el servidor.
 - **Documentos solo con la consulta en vivo.** Los botones para emitir se activan cuando la videollamada está conectada y el canal de datos abierto, no antes ni después. El documento viaja por ese canal directo, nunca por el servidor. El médico lo guarda en `localStorage` junto a sus notas y el paciente en `sessionStorage` de su pestaña. Si el paciente recarga la página, el médico le reenvía lo emitido y el paciente descarta lo repetido. El reenvío va atado a la sesión del paciente que da el servidor (derivada de su clave secreta), no a su nombre: si después entra otra persona a la sala, aunque escriba el mismo nombre, no recibe nada ajeno.
 - **Código de verificación, no firma.** Cada documento lleva un código corto sacado del SHA-256 de su contenido. El paciente recalcula el código al recibirlo y descarta cualquier documento que no cuadre, que pase los tamaños permitidos o que traiga campos de más. El médico tiene los mismos códigos en su `.txt`, así que se puede comparar una copia impresa con su registro. No es una firma electrónica (para eso hace falta un certificado y un servidor), y el propio documento lo dice.
 - **Todo se pinta como texto.** Lo que llega por el canal de datos se escribe con `textContent`, nunca como HTML, y la foto solo se acepta como `data:image/jpeg`. La política de seguridad de contenido no permite scripts de otro origen.
@@ -104,11 +107,14 @@ Así, cada vez que alguien abre la sala, `/config` entrega un usuario que vence 
 ```
 public/              páginas, estilos y JavaScript del navegador
   index.html         crear la consulta
+  privacidad.html    consentimiento, aviso de privacidad y términos para médicos
   sala.html          vista previa, sala de espera, llamada y resumen
   css/estilos.css    estilos de todas las vistas
   fonts/             tipografías woff2 y sus licencias OFL
   js/llamada.js      RTCPeerConnection con perfect negotiation, estadísticas e ICE restart
   js/sala.js         lógica de la página de la sala
+  js/medios.js       cámara, micrófono, medidor de nivel y dispositivos guardados
+  js/dispositivos.js diálogo para elegir cámara, micrófono y parlante
   js/notas.js        notas del médico en localStorage y exportación a .txt
   js/documentos.js   documentos de la consulta: crear, sellar con código, validar (sin DOM)
   js/panel-documentos.js  panel de documentos y bitácora, impresión y PDF
