@@ -126,7 +126,8 @@ export function crearServidor({
     }
     if (!limitador.permitir()) return res.status(429).end();
     const b = req.body && typeof req.body === 'object' ? req.body : {};
-    const corto = (v, n) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, n);
+    // Sin caracteres de control (saltos, ESC de colores, separadores Unicode): una línea por error.
+    const corto = (v, n) => String(v ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').slice(0, n);
     errores.total += 1;
     registrar(
       `Error en el navegador · ${corto(b.pagina, 40)} · ${corto(b.mensaje, 300)} · ${corto(b.fuente, 80)}:${Number(b.linea) || 0}:${Number(b.columna) || 0} · ${corto(b.navegador, 120)}`

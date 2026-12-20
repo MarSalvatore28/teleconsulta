@@ -353,6 +353,8 @@ test('recibe errores del navegador, en una línea y con límite', async () => {
   assert.equal(lineas.length, 1);
   assert.equal(lineas[0].includes('\n'), false, 'un salto de línea no puede fabricar otra línea en el registro');
   assert.match(lineas[0], /falló algo Inyectado/);
+  await mandar({ mensaje: 'a\u001b[31mrojo\u2028b\u0000c' });
+  assert.equal(/[\u0000-\u001f\u007f\u2028\u2029]/.test(lineas[1]), false, 'sin caracteres de control en el registro');
   let limitado = false;
   for (let i = 0; i < 15; i++) if ((await mandar({ mensaje: 'x' })).status === 429) limitado = true;
   assert.ok(limitado, 'a partir de 10 seguidos responde 429');
