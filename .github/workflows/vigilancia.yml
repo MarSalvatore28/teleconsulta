@@ -7,7 +7,8 @@ name: Vigilancia
 # «Run workflow» con «simulacro» abre un aviso de prueba sin tocar la demo.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    # Minutos 3, 8, 13…: GitHub recomienda no usar el inicio de la hora, cuando más se atrasa.
+    - cron: '3-58/5 * * * *'
   workflow_dispatch:
     inputs:
       simulacro:
