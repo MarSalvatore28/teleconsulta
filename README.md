@@ -167,7 +167,7 @@ El navegador solo deja usar la cámara en `https://` o en `localhost`. Para prob
 
 ### Alertas si se cae
 
-El workflow `Vigilancia` (`.github/workflows/vigilancia.yml`) revisa la demo desde fuera del VPS cada 5 minutos: que `/salud` diga «ok» y que cargue la página de inicio. Antes de dar la alarma lo intenta tres veces con 20 segundos entre una y otra, así que un reinicio por una publicación no despierta a nadie.
+El workflow `Vigilancia` (`.github/workflows/vigilancia.yml`) revisa la demo desde fuera del VPS: que `/salud` diga «ok» y que cargue la página de inicio. Antes de dar la alarma lo intenta tres veces con 20 segundos entre una y otra, así que un reinicio por una publicación no despierta a nadie.
 
 - **Si no responde**, abre un issue con la etiqueta `caida` que menciona al dueño del repositorio. GitHub lo avisa por correo (hace falta tener activado el correo para las menciones en la configuración de notificaciones). Trae qué falló, desde cuándo y qué revisar en el servidor.
 - **Cuando vuelve**, comenta la hora y cuánto duró la caída, y cierra el issue. Mientras siga caída no repite el aviso.
@@ -175,7 +175,9 @@ El workflow `Vigilancia` (`.github/workflows/vigilancia.yml`) revisa la demo des
 - **El certificado HTTPS**: si le quedan menos de 14 días, abre un issue con la etiqueta `certificado`; lo cierra cuando se renueva.
 - **Para probar que el aviso llega**: Actions → Vigilancia → Run workflow → marcar «simulacro». Abre un issue de prueba sin tocar la demo, y la siguiente revisión normal lo cierra.
 
-Para vigilar otra dirección, crea la variable del repositorio `URL_VIGILADA`. GitHub puede atrasar unos minutos las ejecuciones programadas, y en un repositorio público las apaga si pasan 60 días sin cambios en el repositorio: se vuelven a encender desde la pestaña Actions.
+Para vigilar otra dirección, crea la variable del repositorio `URL_VIGILADA`.
+
+**Ojo con el horario de GitHub.** El workflow pide correr cada 5 minutos, pero en la práctica GitHub corre los horarios de las cuentas gratuitas cuando puede: en esta cuenta, cada 3 a 6 horas. Por eso el aviso rápido sale de un vigilante en el propio VPS, que cada 15 minutos revisa la demo (incluidos `/salud` y los errores de la última hora) y, cuando algo empieza a fallar, dispara una revisión en GitHub que avisa por correo. Ese vigilante no puede avisar si se cae el VPS entero: de eso se entera este workflow cuando GitHub lo corre. Además, en un repositorio público GitHub apaga los horarios si pasan 60 días sin cambios en el repositorio; se vuelven a encender desde la pestaña Actions.
 
 ## Publicarlo
 

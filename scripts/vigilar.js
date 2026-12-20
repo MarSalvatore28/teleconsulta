@@ -1,5 +1,6 @@
-// Vigila la demo desde fuera del servidor: lo corre GitHub Actions cada 5 minutos
-// (.github/workflows/vigilancia.yml). Si la demo no responde abre un issue que
+// Vigila la demo desde fuera del servidor: lo corre GitHub Actions
+// (.github/workflows/vigilancia.yml), que pide cada 5 minutos pero en la práctica
+// corre cada pocas horas; el aviso rápido sale del vigilante del VPS (ver README). Si la demo no responde abre un issue que
 // menciona al dueño del repositorio, y GitHub le avisa por correo; cuando vuelve
 // a responder comenta cuánto duró la caída y lo cierra. Lo mismo cuando suben
 // los errores de JavaScript en los navegadores y cuando al certificado HTTPS le

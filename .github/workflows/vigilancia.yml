@@ -1,7 +1,8 @@
 name: Vigilancia
 
-# Revisa la demo desde fuera del VPS cada 5 minutos (GitHub puede atrasar unos
-# minutos las ejecuciones programadas). Si no responde, abre un issue que menciona
+# Revisa la demo desde fuera del VPS. Pide correr cada 5 minutos, pero GitHub corre
+# los horarios de las cuentas gratuitas cuando puede (aquí, cada 3 a 6 horas): el
+# aviso rápido sale del vigilante del VPS, que revisa cada 15 minutos (ver README). Si no responde, abre un issue que menciona
 # al dueño del repositorio y GitHub le avisa por correo; al volver, lo cierra.
 # También avisa si suben los errores de JavaScript de los navegadores.
 # «Run workflow» con «simulacro» abre un aviso de prueba sin tocar la demo.
