@@ -6,6 +6,7 @@
 
 import * as Notas from './notas.js';
 import * as Docs from './documentos.js';
+import * as Plantillas from './plantillas.js';
 
 const CLAVE = 'teleconsulta.consultas';
 const PREFIJOS = ['teleconsulta.notas.', 'teleconsulta.documentos.', 'teleconsulta.bitacora.'];
@@ -126,6 +127,7 @@ export function armarRespaldo() {
     app: 'teleconsulta',
     version: 1,
     exportado: Date.now(),
+    plantillas: Plantillas.leerPlantillas(),
     consultas: listarConsultas().map((c) => ({
       sala: c.sala,
       nombreMedico: c.nombreMedico,
@@ -149,6 +151,7 @@ export async function restaurarRespaldo(datos) {
   }
   const a = almacen();
   if (!a) return { error: 'Este navegador no permite guardar datos.' };
+  const plantillas = Plantillas.sumarPlantillas(datos.plantillas);
   const existentes = new Set(listarConsultas().map((c) => c.sala));
   let nuevas = 0;
   let yaEstaban = 0;
@@ -185,5 +188,5 @@ export async function restaurarRespaldo(datos) {
     });
     nuevas += 1;
   }
-  return { nuevas, yaEstaban, descartados };
+  return { nuevas, yaEstaban, descartados, plantillas };
 }

@@ -345,8 +345,19 @@
 
               <form class="form-doc" id="form-receta" data-clase="receta" hidden novalidate>
                 <h3>Receta e indicaciones</h3>
+                <div class="plantillas">
+                  <p class="etiqueta" id="plantillas-titulo">sus plantillas</p>
+                  <div class="chips" id="receta-plantillas" role="group" aria-labelledby="plantillas-titulo"></div>
+                  <p class="ayuda" id="receta-plantillas-vacio">Guarde una receta frecuente como plantilla y úsela después con un toque.</p>
+                </div>
                 <div class="campo"><label for="receta-medicamentos">medicamentos, uno por línea</label><textarea id="receta-medicamentos" name="medicamentos" rows="4" maxlength="3000" placeholder="Paracetamol 500 mg: 1 tableta cada 8 horas por 3 días"></textarea></div>
                 <div class="campo"><label for="receta-indicaciones">indicaciones <span class="opcional">(opcional)</span></label><textarea id="receta-indicaciones" name="indicaciones" rows="3" maxlength="1000" placeholder="Hidratarse y volver a consulta si la fiebre sigue"></textarea></div>
+                <div class="guardar-plantilla" id="guardar-plantilla" hidden>
+                  <div class="campo"><label for="plantilla-nombre">nombre de la plantilla</label><input id="plantilla-nombre" maxlength="40" placeholder="Resfriado común"></div>
+                  <p class="error-form" id="plantilla-error" role="alert" hidden></p>
+                  <div class="form-doc-acciones"><button class="boton boton-chico" type="button" id="plantilla-guardar">Guardar plantilla</button><button class="boton boton-texto boton-chico" type="button" id="plantilla-cancelar">Cancelar</button></div>
+                </div>
+                <p class="plantilla-abrir"><button class="boton-flecha" type="button" id="plantilla-abrir">Guardar como plantilla <span aria-hidden="true">→</span></button></p>
                 <p class="error-form" role="alert" hidden></p>
                 <div class="form-doc-acciones"><button class="boton boton-principal" type="submit">Emitir receta</button><button class="boton boton-texto" type="button" data-cancelar>Cancelar</button></div>
               </form>

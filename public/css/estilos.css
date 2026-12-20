@@ -3045,6 +3045,78 @@ body[data-rol="medico"] .solo-paciente {
   color: var(--azul);
 }
 
+.plantillas {
+  margin: 0 0 16px;
+}
+
+.plantillas .etiqueta {
+  margin: 0 0 8px;
+}
+
+.plantillas .chips {
+  margin: 0;
+}
+
+.plantillas .ayuda {
+  margin: 0;
+  font-size: var(--t4);
+}
+
+/* Plantilla: píldora con el nombre (usar) y una × para borrarla. */
+.chip-plantilla {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--linea);
+  border-radius: 999px;
+  transition: border-color var(--rapido) var(--curva);
+}
+
+.chip-plantilla:hover {
+  border-color: var(--azul);
+}
+
+.chip-plantilla .chip {
+  border: 0;
+  padding-right: 6px;
+  background: none;
+}
+
+.chip-plantilla .chip::before {
+  content: none;
+}
+
+.chip-quitar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 2px;
+  padding: 0;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--tinta-2);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip-quitar:hover {
+  color: var(--rojo);
+}
+
+.guardar-plantilla {
+  margin: 0 0 16px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--linea);
+}
+
+.plantilla-abrir {
+  margin: -4px 0 12px;
+  font-size: var(--t4);
+}
+
 .form-doc-acciones {
   display: flex;
   flex-wrap: wrap;

@@ -9,6 +9,7 @@
 
 import { $, formatoFecha, formatoHora, avisar } from './util.js';
 import * as Docs from './documentos.js';
+import * as Plantillas from './plantillas.js';
 
 const ICONO = { certificado: 'i-certificado', orden: 'i-examen', receta: 'i-receta', foto: 'i-foto' };
 const TAMANO_MAXIMO_MENSAJE = 240_000;
@@ -314,6 +315,82 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     img.alt = 'Foto tomada del video del paciente';
     $('#foto-previa').replaceChildren(img);
     return true;
+  }
+
+  // ---------------------------------------------- plantillas de receta (médico)
+
+  function pintarPlantillas() {
+    const lista = Plantillas.leerPlantillas();
+    $('#receta-plantillas-vacio').hidden = lista.length > 0;
+    $('#receta-plantillas').replaceChildren(
+      ...lista.map((p) => {
+        const pieza = nodo('span', 'chip-plantilla');
+        const usar = nodo('button', 'chip chip-usar', p.nombre);
+        usar.type = 'button';
+        usar.setAttribute('aria-label', `Usar la plantilla ${p.nombre}`);
+        usar.addEventListener('click', () => {
+          const form = $('#form-receta');
+          form.elements.medicamentos.value = p.medicamentos;
+          form.elements.indicaciones.value = p.indicaciones;
+          form.elements.medicamentos.focus();
+          avisar(`Plantilla «${p.nombre}» lista. Revísela antes de emitir.`);
+        });
+        const quitar = nodo('button', 'chip-quitar', '×');
+        quitar.type = 'button';
+        quitar.setAttribute('aria-label', `Borrar la plantilla ${p.nombre}`);
+        quitar.addEventListener('click', () => {
+          Plantillas.borrarPlantilla(p.nombre);
+          pintarPlantillas();
+          avisar(`Plantilla «${p.nombre}» borrada.`);
+          $('#receta-medicamentos').focus();
+        });
+        pieza.append(usar, quitar);
+        return pieza;
+      })
+    );
+  }
+
+  function mostrarGuardarPlantilla(abrir) {
+    $('#guardar-plantilla').hidden = !abrir;
+    $('#plantilla-abrir').parentElement.hidden = abrir;
+    $('#plantilla-error').hidden = true;
+    if (abrir) $('#plantilla-nombre').focus();
+  }
+
+  if (esMedico) {
+    pintarPlantillas();
+    $('#plantilla-abrir').addEventListener('click', () => mostrarGuardarPlantilla(true));
+    $('#plantilla-cancelar').addEventListener('click', () => mostrarGuardarPlantilla(false));
+    $('#plantilla-guardar').addEventListener('click', () => {
+      const form = $('#form-receta');
+      const error = $('#plantilla-error');
+      const nombre = $('#plantilla-nombre').value.trim();
+      if (!form.elements.medicamentos.value.trim()) {
+        error.textContent = 'Escriba primero los medicamentos que llevará la plantilla.';
+        error.hidden = false;
+        return;
+      }
+      if (!nombre) {
+        error.textContent = 'Póngale un nombre para reconocerla, por ejemplo «Resfriado común».';
+        error.hidden = false;
+        $('#plantilla-nombre').focus();
+        return;
+      }
+      const guardada = Plantillas.guardarPlantilla({
+        nombre,
+        medicamentos: form.elements.medicamentos.value,
+        indicaciones: form.elements.indicaciones.value
+      });
+      if (!guardada) {
+        error.textContent = 'No se pudo guardar: este navegador no tiene espacio.';
+        error.hidden = false;
+        return;
+      }
+      $('#plantilla-nombre').value = '';
+      mostrarGuardarPlantilla(false);
+      pintarPlantillas();
+      avisar(`Plantilla «${guardada.nombre}» guardada en este navegador.`);
+    });
   }
 
   function pintarSugerencias() {

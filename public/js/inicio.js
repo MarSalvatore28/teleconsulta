@@ -278,6 +278,7 @@ $('#archivo-respaldo').addEventListener('change', async (e) => {
   }
   const partes = [`${r.nuevas} ${r.nuevas === 1 ? 'consulta restaurada' : 'consultas restauradas'}`];
   if (r.yaEstaban) partes.push(`${r.yaEstaban} ya ${r.yaEstaban === 1 ? 'estaba' : 'estaban'} en este navegador`);
+  if (r.plantillas) partes.push(`${r.plantillas} ${r.plantillas === 1 ? 'plantilla de receta' : 'plantillas de receta'}`);
   if (r.descartados) partes.push(`${r.descartados} ${r.descartados === 1 ? 'dato no pasó' : 'datos no pasaron'} la revisión`);
   avisar(`${partes.join(', ')}.`);
 });
