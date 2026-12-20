@@ -2738,14 +2738,14 @@ div.docs-vacio strong {
 }
 
 .doc-clase {
-  margin: 14px 0 2px;
+  margin: 14px 0 -12px;
   font-family: var(--letra-datos);
   font-size: var(--t4);
   color: var(--tinta-2);
 }
 
 .doc-titulo {
-  margin: 0 0 14px;
+  margin: 14px 0;
   font-size: var(--t2);
   line-height: 1.2;
 }
@@ -2907,4 +2907,8 @@ div.docs-vacio strong {
     border-bottom-color: #bbb;
     break-inside: avoid;
   }
+}
+
+.documento-detalle .notas-pie {
+  justify-content: flex-end;
 }

@@ -39,7 +39,9 @@ function hoyEnCampo() {
 export function nodoDocumento(d) {
   const articulo = nodo('article', 'doc');
   const cabecera = nodo('header', 'doc-cabecera');
-  cabecera.append(nodo('p', 'doc-clase', Docs.CLASES[d.clase]), nodo('h3', 'doc-titulo', d.titulo));
+  // El tipo solo se muestra si dice algo que el título no dice.
+  if (Docs.CLASES[d.clase] !== d.titulo) cabecera.append(nodo('p', 'doc-clase', Docs.CLASES[d.clase]));
+  cabecera.append(nodo('h3', 'doc-titulo', d.titulo));
   const emitido = new Date(d.emitido);
   const meta = nodo('dl', 'doc-meta');
   for (const [etiqueta, valor] of [
@@ -159,7 +161,6 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     $('#documentos-cuerpo').hidden = true;
     $('#documento-detalle').hidden = false;
     $('#documento-detalle-cuerpo').replaceChildren(nodoDocumento(d));
-    $('#documento-detalle-codigo').textContent = `Código ${d.codigo}`;
     $('#imprimir-documento').onclick = () => imprimir(d);
     $('#volver-docs').focus();
   }
