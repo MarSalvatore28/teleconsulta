@@ -346,6 +346,10 @@
               <h3 class="docs-subtitulo">Emitidos en esta consulta</h3>
               <ul class="lista-docs" id="docs-lista-medico"></ul>
               <p class="docs-vacio" id="docs-vacio-medico">Todavía no hay documentos emitidos.</p>
+              <div class="docs-acciones" id="reenviar-caja" hidden>
+                <p class="ayuda" id="reenviar-ayuda"></p>
+                <button class="boton boton-chico" type="button" id="reenviar-docs">Reenviar al paciente</button>
+              </div>
             </section>
 
             <section id="vista-bitacora" role="tabpanel" aria-labelledby="pestana-bitacora" hidden>
@@ -358,6 +362,9 @@
           <div class="solo-paciente">
             <p class="ayuda">Aquí aparecen los documentos que tu médico emita durante la consulta. Puedes verlos, imprimirlos o guardarlos en PDF.</p>
             <ul class="lista-docs" id="docs-lista-paciente"></ul>
+            <div class="docs-acciones">
+              <button class="boton boton-chico" type="button" id="imprimir-todos-paciente" hidden><svg class="icono icono-chico" aria-hidden="true"><use href="#i-imprimir"/></svg>Guardar todos en un PDF</button>
+            </div>
             <div class="docs-vacio" id="docs-vacio-paciente">
               <svg class="icono" aria-hidden="true"><use href="#i-documentos"/></svg>
               <p><strong>Todavía no hay documentos</strong>Cuando tu médico emita un certificado, una orden o una receta, te llega aquí.</p>
@@ -435,6 +442,9 @@
           <dl class="resumen-notas" id="resumen-notas"></dl>
           <h2 class="resumen-subtitulo">Documentos emitidos</h2>
           <ul class="lista-docs" id="resumen-documentos"></ul>
+          <div class="docs-acciones">
+            <button class="boton boton-chico" type="button" id="imprimir-todos-resumen" hidden><svg class="icono icono-chico" aria-hidden="true"><use href="#i-imprimir"/></svg>Imprimir todos o guardar en un PDF</button>
+          </div>
           <h2 class="resumen-subtitulo">Bitácora</h2>
           <ol class="bitacora" id="resumen-bitacora"></ol>
           <p class="aviso-privado">Las notas, los documentos y la bitácora siguen guardados solo en este navegador. Descárguelos y luego bórrelos si usa un equipo compartido.</p>
@@ -464,6 +474,9 @@
         <h2>Tus documentos de esta consulta</h2>
         <p class="ayuda">Guárdalos ahora: al cerrar esta pestaña se borran de este equipo.</p>
         <ul class="lista-docs" id="docs-lista-final"></ul>
+        <div class="docs-acciones">
+          <button class="boton boton-principal" type="button" id="imprimir-todos-final"><svg class="icono icono-chico" aria-hidden="true"><use href="#i-imprimir"/></svg>Guardar todos en un PDF</button>
+        </div>
       </div>
       <p class="nota-privacidad" id="mensaje-nota" hidden></p>
     </div>
@@ -472,10 +485,21 @@
   <dialog class="dialogo" id="dialogo-colgar" aria-labelledby="dialogo-titulo">
     <form method="dialog">
       <h2 id="dialogo-titulo">¿Terminar la consulta?</h2>
-      <p>El paciente saldrá de la llamada y el enlace dejará de funcionar. Sus notas y documentos se quedan en este navegador.</p>
+      <p id="dialogo-texto">El paciente saldrá de la llamada y el enlace dejará de funcionar. Sus notas y documentos se quedan en este navegador.</p>
       <div class="dialogo-acciones">
-        <button class="boton" value="cancelar" autofocus>Seguir en la consulta</button>
-        <button class="boton boton-peligro" value="terminar">Terminar</button>
+        <button class="boton" value="cancelar" autofocus id="dialogo-seguir">Seguir en la consulta</button>
+        <button class="boton boton-peligro" value="terminar" id="dialogo-terminar">Terminar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialogo" id="dialogo-reenviar" aria-labelledby="reenviar-titulo">
+    <form method="dialog">
+      <h2 id="reenviar-titulo">¿Reenviar los documentos?</h2>
+      <p id="reenviar-texto"></p>
+      <div class="dialogo-acciones">
+        <button class="boton" value="cancelar" autofocus>No reenviar</button>
+        <button class="boton boton-principal" value="reenviar">Reenviar</button>
       </div>
     </form>
   </dialog>

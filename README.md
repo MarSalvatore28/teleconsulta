@@ -16,14 +16,16 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 - Toma notas durante la llamada en una ficha con los datos del paciente (motivo, observaciones, indicaciones). Se guardan solas en su navegador y se descargan en `.txt` al terminar.
 - Emite documentos mientras la consulta está en vivo: certificado de reposo o de asistencia, orden de exámenes de laboratorio o de imagen (con sugerencias de un toque), receta e indicaciones, y una foto tomada del video del paciente. Le llegan al paciente al instante, cada uno con un código de verificación.
 - Lleva una bitácora automática con la hora de cada cosa que pasó: quién entró a la sala de espera, a quién admitió, cuándo se conectó o se cortó la llamada, qué documentos emitió y cuándo terminó.
-- Al colgar ve un resumen con la duración, las notas, los documentos emitidos y la bitácora. El `.txt` lleva todo eso.
+- Si el paciente vuelve a entrar desde otro equipo o navegador, el panel le ofrece reenviarle los documentos anteriores, con confirmación, porque el sistema no puede saber solo que es la misma persona.
+- Antes de que entre el paciente, el botón rojo dice «Cerrar sala»; con el paciente en la llamada, «Colgar».
+- Al colgar ve un resumen con la duración, las notas, los documentos emitidos y la bitácora, y puede imprimirlos todos juntos. El `.txt` lleva todo eso.
 
 **Para el paciente**
 - Abre el enlace, ve su cámara y un medidor del micrófono antes de entrar.
 - Escribe su nombre y espera a que lo admitan. La sala de espera le muestra su cámara, cuánto lleva esperando y qué pasa después. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
-- Recibe los documentos que emite el médico, con un aviso. Los abre en un panel, los imprime o los guarda en PDF. Solo puede verlos: no los edita.
-- Al terminar ve con quién fue la consulta, cuánto duró, la fecha y la lista de sus documentos para imprimirlos antes de cerrar la pestaña.
-- Puede usar el celular.
+- Recibe los documentos que emite el médico, con un aviso. Los abre en un panel, los imprime o los guarda en PDF, uno por uno o todos en un solo archivo. Solo puede verlos: no los edita.
+- Al terminar ve con quién fue la consulta, cuánto duró, la fecha y sus documentos. Si intenta cerrar la pestaña sin guardarlos, el navegador le pregunta antes.
+- Puede usar el celular. Si la cámara del médico es horizontal, el video se muestra entero en vez de recortarle la cara.
 
 **En la llamada, los dos**
 - Silencian el micrófono o apagan la cámara; el otro ve el aviso.

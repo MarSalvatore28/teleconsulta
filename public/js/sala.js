@@ -37,6 +37,7 @@ const estado = {
   temporizadorEspera: null,
   abrioSala: false,
   sesionPaciente: '',
+  guardoDocumentos: false,
   conexionAnterior: 'new',
   conectoAlgunaVez: false
 };
@@ -143,11 +144,26 @@ function mostrarMensaje(titulo, texto, { tipo = 'alerta', volver = false, textoV
 
   const conDocumentos = !esMedico && docs.documentos.length > 0;
   $('#mensaje-documentos').hidden = !conDocumentos;
-  if (conDocumentos) pintarLista($('#docs-lista-final'), docs.documentos, { alElegir: imprimir, accion: 'Imprimir o PDF' });
+  if (conDocumentos) {
+    pintarLista($('#docs-lista-final'), docs.documentos, { alElegir: (d) => imprimirYMarcar(d), accion: 'Imprimir o PDF' });
+  }
 
   mostrarVista('mensaje');
   $('#titulo-mensaje').focus();
 }
+
+function imprimirYMarcar(...documentos) {
+  imprimir(...documentos);
+  estado.guardoDocumentos = true;
+}
+
+// Al terminar, los documentos del paciente solo viven en esta pestaña: si la
+// cierra sin guardarlos, el navegador le pregunta antes.
+window.addEventListener('beforeunload', (e) => {
+  if (esMedico || estado.guardoDocumentos || document.body.dataset.vista !== 'mensaje' || !docs.documentos.length) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 function terminarTodo() {
   estado.terminado = true;
@@ -474,6 +490,8 @@ function alRecibirDatos(datos) {
     }
   } else if (datos.tipo === 'documento') {
     docs.recibir(datos);
+  } else if (datos.tipo === 'documentos_reenviados') {
+    docs.avisarReenvio(datos);
   } else if (datos.tipo === 'estado') {
     $('#remoto-silenciado').hidden = datos.microfono !== false;
     const sinVideo = datos.camara === false;
@@ -623,6 +641,7 @@ function pintarResumenDocumentos() {
   pintarLista(lista, docs.documentos, { alElegir: imprimir, accion: 'Imprimir o PDF' });
   if (!docs.documentos.length) lista.replaceChildren(Object.assign(document.createElement('li'), { className: 'vacio', textContent: 'Ninguno' }));
   pintarBitacora($('#resumen-bitacora'), docs.bitacora);
+  $('#imprimir-todos-resumen').hidden = docs.documentos.length < 2;
 }
 
 // ---------------------------------------------------------------- sala de espera (médico)
@@ -677,6 +696,21 @@ function pintarEspera() {
     cantidad === 1 ? `${estado.espera[0].nombre} está en la sala de espera` : `${cantidad} personas en la sala de espera`;
   if (!estado.pacienteEnLlamada) $('#panel-espera').hidden = false;
   else if (cantidad === 0) cerrarEsperaFlotante();
+  ponerBotonColgar();
+}
+
+// Sin paciente en la llamada, el botón rojo del médico cierra la sala.
+function ponerBotonColgar() {
+  if (!esMedico) return;
+  const conPaciente = estado.pacienteEnLlamada;
+  $('#control-colgar .control-texto').dataset.si = conPaciente ? 'colgar' : 'cerrar sala';
+  $('#control-colgar').setAttribute('aria-label', conPaciente ? 'Terminar la consulta' : 'Cerrar la sala');
+  $('#dialogo-titulo').textContent = conPaciente ? '¿Terminar la consulta?' : '¿Cerrar la sala?';
+  $('#dialogo-texto').textContent = conPaciente
+    ? 'El paciente saldrá de la llamada y el enlace dejará de funcionar. Sus notas y documentos se quedan en este navegador.'
+    : 'El enlace dejará de funcionar y quien esté en la sala de espera saldrá. Sus notas y documentos se quedan en este navegador.';
+  $('#dialogo-seguir').textContent = conPaciente ? 'Seguir en la consulta' : 'Seguir esperando';
+  $('#dialogo-terminar').textContent = conPaciente ? 'Terminar' : 'Cerrar sala';
 }
 
 function cerrarEsperaFlotante() {
@@ -952,6 +986,8 @@ $('#control-pantalla').addEventListener('click', alternarPantalla);
 $('#control-chat').addEventListener('click', () => abrirPanel('chat'));
 $('#control-notas').addEventListener('click', () => abrirPanel('notas'));
 $('#control-documentos').addEventListener('click', () => abrirPanel('documentos'));
+$('#imprimir-todos-resumen').addEventListener('click', () => imprimir(...docs.documentos));
+$('#imprimir-todos-final').addEventListener('click', () => imprimirYMarcar(...docs.documentos));
 $('#descargar-notas-llamada').addEventListener('click', descargarNotas);
 $('#descargar-notas').addEventListener('click', descargarNotas);
 $('#mensaje-descargar').addEventListener('click', descargarNotas);
@@ -988,7 +1024,7 @@ $('#control-colgar').addEventListener('sin-red', () => {
 $('#dialogo-colgar').addEventListener('close', () => {
   if ($('#dialogo-colgar').returnValue !== 'terminar') return;
   estado.duracionFinal = duracionActual();
-  registrar('Terminó la consulta');
+  registrar(estado.pacienteEnLlamada ? 'Terminó la consulta' : 'Cerró la sala');
   senal.enviar({ tipo: 'colgar' });
   terminarTodo();
   mostrarResumen();
@@ -1005,6 +1041,19 @@ async function reintentarMedios(alerta) {
     estado.detenerMedidor = medirNivel(estado.stream, $('#medidor-nivel'));
   }
 }
+
+// En el celular el video del otro llena la pantalla (cover). Si sus proporciones
+// son muy distintas a las de la pantalla, por ejemplo una cámara horizontal en
+// un celular vertical, se muestra entero para no recortarle la cara.
+function ajustarVideoRemoto() {
+  const video = $('#video-remoto');
+  if (!video.videoWidth || !video.clientHeight) return;
+  const deVideo = video.videoWidth / video.videoHeight;
+  const deCaja = video.clientWidth / video.clientHeight;
+  video.classList.toggle('encajado', Math.max(deVideo / deCaja, deCaja / deVideo) > 1.6);
+}
+for (const evento of ['loadedmetadata', 'resize']) $('#video-remoto').addEventListener(evento, ajustarVideoRemoto);
+new ResizeObserver(ajustarVideoRemoto).observe($('#video-remoto'));
 
 // El video propio se puede arrastrar con el mouse o el dedo, y mover con las flechas.
 function hacerMovible(elemento, contenedor) {
@@ -1070,6 +1119,7 @@ async function arrancar() {
 
   if (esMedico) {
     prepararNotas();
+    ponerBotonColgar();
     mostrarVista('llamada');
     ponerEstadoLlamada('Conectando con el servidor…');
     await prepararMedios($('#alerta-llamada'));

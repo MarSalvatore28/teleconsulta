@@ -2101,6 +2101,10 @@ body[data-rol="medico"] .solo-paciente {
     object-fit: cover;
   }
 
+  #video-remoto.encajado {
+    object-fit: contain;
+  }
+
   .local {
     top: 12px;
     right: 12px;
@@ -2813,6 +2817,18 @@ div.docs-vacio strong {
   margin: 28px 0 0;
 }
 
+.docs-acciones {
+  margin: 12px 0 0;
+}
+
+.docs-acciones .ayuda {
+  margin: 16px 0 10px;
+}
+
+.docs-acciones:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
 .mensaje-documentos .ayuda {
   margin-bottom: 12px;
 }
@@ -2890,6 +2906,10 @@ div.docs-vacio strong {
 
   .impresion .doc {
     border-top-color: #000;
+  }
+
+  .impresion .doc + .doc {
+    break-before: page;
   }
 
   .impresion .doc-titulo {

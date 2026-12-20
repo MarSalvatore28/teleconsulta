@@ -76,12 +76,16 @@ export function nodoDocumento(d) {
   return articulo;
 }
 
-export function imprimir(d) {
+/** Imprime uno o varios documentos; cada uno empieza en una hoja nueva. */
+export function imprimir(...documentos) {
+  if (!documentos.length) return;
   const zona = $('#impresion');
-  const marca = nodo('p', 'impresion-marca', 'Teleconsulta · documento de la consulta por video');
-  zona.replaceChildren(marca, nodoDocumento(d));
+  const marca = nodo('p', 'impresion-marca', 'Teleconsulta · documentos de la consulta por video');
+  zona.replaceChildren(marca, ...documentos.map(nodoDocumento));
   window.print();
 }
+
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Fila de la lista: el documento entero es el botón. */
 function itemDocumento(d, { alElegir, accion }) {
@@ -174,7 +178,26 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
   function pintar() {
     pintarLista(listaPropia, documentos, { alElegir: verDocumento, accion: 'Ver' });
     vacioPropio.hidden = documentos.length > 0;
-    if (esMedico) pintarBitacora($('#bitacora'), bitacora);
+    if (esMedico) {
+      pintarBitacora($('#bitacora'), bitacora);
+      pintarReenvio();
+    } else {
+      $('#imprimir-todos-paciente').hidden = documentos.length < 2;
+    }
+  }
+
+  // Documentos emitidos a otra sesión de paciente: no se reenvían solos.
+  const pendientes = () => {
+    const { sesion } = nombres();
+    return sesion ? documentos.filter((d) => d.sesion !== sesion) : [];
+  };
+
+  function pintarReenvio() {
+    const n = pendientes().length;
+    $('#reenviar-caja').hidden = !(enVivo() && n > 0);
+    $('#reenviar-ayuda').textContent =
+      `${plural(n, 'documento se emitió', 'documentos se emitieron')} antes y no le ${n === 1 ? 'llegó' : 'llegaron'} a esta conexión. ` +
+      'Pasa cuando el paciente entra desde otro equipo o navegador.';
   }
 
   function marcarNuevo() {
@@ -200,6 +223,7 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
         ? `Conectado con ${medico || 'tu médico'}`
         : 'Sin conexión con tu médico';
     if (!esMedico) return;
+    pintarReenvio();
     $('#docs-regla').textContent = vivo
       ? 'Le llega al paciente al instante. Revise antes de emitir: no se puede editar después.'
       : 'Se emiten solo con la consulta en vivo. Cuando el paciente esté conectado se activan.';
@@ -217,6 +241,12 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
   }
 
   // ------------------------------------------------ recibir (paciente)
+
+  // Aviso del médico después de reenviar a mano: un solo mensaje para todos.
+  function avisarReenvio({ cantidad }) {
+    if (esMedico || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > 100) return;
+    avisar(`${nombres().medico || 'Tu médico'} te volvió a enviar ${plural(cantidad, 'documento', 'documentos')}. Están en Documentos.`);
+  }
 
   async function recibir(mensaje) {
     if (esMedico) return;
@@ -374,6 +404,40 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
       });
     }
     $('#foto-otra').addEventListener('click', prepararFoto);
+
+    $('#reenviar-docs').addEventListener('click', () => {
+      const n = pendientes().length;
+      if (!n) return;
+      const { paciente } = nombres();
+      $('#reenviar-texto').textContent =
+        `Se le ${n === 1 ? 'enviará' : 'enviarán'} a ${paciente || 'la persona conectada'} ${plural(n, 'documento emitido', 'documentos emitidos')} antes en esta consulta. ` +
+        'Hágalo solo si es la misma persona y entró desde otro equipo o navegador.';
+      $('#dialogo-reenviar').showModal();
+    });
+    $('#dialogo-reenviar').addEventListener('close', () => {
+      if ($('#dialogo-reenviar').returnValue !== 'reenviar') return;
+      const lista = pendientes();
+      const { paciente, sesion } = nombres();
+      if (!lista.length || !enVivo()) {
+        avisar('No se reenvió: la consulta no está en vivo.');
+        return;
+      }
+      let enviados = 0;
+      for (const d of lista) {
+        if (!enviar({ tipo: 'documento', documento: sinSesion(d), reenvio: true })) break;
+        d.sesion = sesion;
+        enviados += 1;
+      }
+      if (enviados) enviar({ tipo: 'documentos_reenviados', cantidad: enviados });
+      Docs.guardarDocumentos(almacen, salaId, documentos);
+      if (enviados) registrar(`Reenvió ${plural(enviados, 'documento', 'documentos')} a ${paciente}`);
+      avisar(
+        enviados === lista.length
+          ? `${plural(enviados, 'documento reenviado', 'documentos reenviados')} a ${paciente}.`
+          : 'Se cortó la conexión a mitad del reenvío. Inténtelo cuando vuelva.'
+      );
+      pintarReenvio();
+    });
     $('#form-certificado').addEventListener('change', () => {
       const reposo = $('#form-certificado').elements.tipo.value === 'reposo';
       for (const e of document.querySelectorAll('[data-solo-reposo]')) e.hidden = !reposo;
@@ -405,6 +469,8 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     }
   }
 
+  if (!esMedico) $('#imprimir-todos-paciente').addEventListener('click', () => imprimir(...documentos));
+
   $('#volver-docs').addEventListener('click', () => {
     cerrarDetalle();
     listaPropia.querySelector('button')?.focus();
@@ -418,6 +484,7 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     bitacora,
     registrar,
     recibir,
+    avisarReenvio,
     reenviar,
     actualizarVivo,
     limpiarInsignia,
