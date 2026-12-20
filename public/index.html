@@ -30,6 +30,19 @@
   <script type="module" src="/js/inicio.js"></script>
 </head>
 <body class="pagina-inicio">
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-volver" viewBox="0 0 24 24"><path d="M4 12h15M13.5 6.5L19 12l-5.5 5.5"/></symbol>
+    <symbol id="i-documentos" viewBox="0 0 24 24"><path d="M8 3h8l4 4v12H8z"/><path d="M15 3v5h5M4 7v14h12"/></symbol>
+    <symbol id="i-notas" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></symbol>
+    <symbol id="i-certificado" viewBox="0 0 24 24"><path d="M5 3h14v12H5z"/><path d="M8 7h8M8 10.5h5"/><circle cx="15" cy="17" r="2.5"/><path d="M13.5 19l-1 2.5M16.5 19l1 2.5"/></symbol>
+    <symbol id="i-examen" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/></symbol>
+    <symbol id="i-receta" viewBox="0 0 24 24"><rect x="3.5" y="9" width="17" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="M9 8.5l5 7"/></symbol>
+    <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-8h16v8h-3"/><path d="M7 14h10v7H7z"/></symbol>
+    <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
+    <symbol id="i-subir" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19h14"/></symbol>
+  </svg>
   <main class="inicio">
     <section class="inicio-presentacion" aria-labelledby="titulo-inicio">
       <a class="marca" href="/">
@@ -63,6 +76,7 @@
         <p class="error-form" id="error-crear" role="alert" hidden></p>
         <button class="boton boton-principal boton-ancho" type="submit">Crear consulta</button>
         <p class="nota-privacidad">Las notas y los documentos de la consulta se guardan solo en su navegador. No pasan por el servidor. Al crear la consulta acepta los <a href="/privacidad#medicos">términos de uso para médicos</a>.</p>
+        <p class="restaurar-suelto" id="restaurar-suelto"><button class="boton-flecha" type="button" data-restaurar>Restaurar un respaldo de consultas <span aria-hidden="true">→</span></button></p>
       </form>
 
       <div id="creada" class="formulario" hidden>
@@ -81,8 +95,65 @@
         </div>
         <p class="nota-privacidad">El enlace de su sala lleva una clave de médico. No lo comparta: el paciente solo necesita el suyo.</p>
       </div>
+      <section class="historial" id="historial" hidden aria-labelledby="titulo-historial">
+        <div class="historial-cabecera">
+          <h2 id="titulo-historial">Sus consultas en este navegador</h2>
+          <p>Notas, documentos y bitácora quedan aquí, no en el servidor. Descargue un respaldo de vez en cuando para no perderlas.</p>
+        </div>
+        <ul class="historial-lista" id="historial-lista"></ul>
+        <p class="historial-mas" id="historial-mas" hidden><button class="boton-flecha" type="button" id="ver-todas"></button></p>
+        <div class="historial-acciones">
+          <button class="boton boton-chico" type="button" id="descargar-respaldo"><svg class="icono icono-chico" aria-hidden="true"><use href="#i-descargar"/></svg>Descargar respaldo</button>
+          <button class="boton boton-chico boton-texto" type="button" data-restaurar><svg class="icono icono-chico" aria-hidden="true"><use href="#i-subir"/></svg>Restaurar respaldo</button>
+        </div>
+      </section>
+      <input type="file" id="archivo-respaldo" accept=".json,application/json" hidden>
     </section>
   </main>
+
+  <!-- Detalle de una consulta anterior: panel lateral -->
+  <dialog class="lateral" id="detalle-consulta" aria-labelledby="detalle-titulo">
+    <div class="lateral-cabecera">
+      <div>
+        <p class="etiqueta" id="detalle-fecha"></p>
+        <h2 id="detalle-titulo"></h2>
+        <p class="lateral-sub" id="detalle-sub"></p>
+      </div>
+      <button class="boton-icono" type="button" id="cerrar-detalle" aria-label="Cerrar"><svg class="icono" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <div class="lateral-cuerpo">
+      <p class="lateral-volver" id="detalle-volver" hidden><a class="boton boton-principal boton-chico" id="detalle-volver-enlace" href="#">Volver a la sala <span aria-hidden="true">→</span></a></p>
+      <h3>Notas</h3>
+      <dl class="detalle-notas" id="detalle-notas"></dl>
+      <h3>Documentos emitidos</h3>
+      <ul class="lista-docs" id="detalle-docs"></ul>
+      <div class="detalle-doc" id="detalle-doc" hidden>
+        <button class="boton-flecha boton-flecha-atras" type="button" id="detalle-doc-atras"><span aria-hidden="true">←</span> Volver a la consulta</button>
+        <div id="detalle-doc-cuerpo"></div>
+      </div>
+      <h3>Bitácora</h3>
+      <ol class="bitacora" id="detalle-bitacora"></ol>
+    </div>
+    <div class="lateral-pie">
+      <button class="boton boton-chico" type="button" id="detalle-txt"><svg class="icono icono-chico" aria-hidden="true"><use href="#i-descargar"/></svg>Descargar .txt</button>
+      <button class="boton boton-chico" type="button" id="detalle-imprimir"><svg class="icono icono-chico" aria-hidden="true"><use href="#i-imprimir"/></svg>Imprimir todo</button>
+      <button class="boton boton-chico boton-texto boton-texto-peligro" type="button" id="detalle-borrar">Borrar de este navegador</button>
+    </div>
+  </dialog>
+
+  <dialog class="dialogo" id="dialogo-borrar-consulta" aria-labelledby="borrar-titulo">
+    <form method="dialog">
+      <h2 id="borrar-titulo">¿Borrar esta consulta?</h2>
+      <p id="borrar-texto">Se borran sus notas, documentos y bitácora de este navegador. No se puede deshacer; si la necesita después, descargue antes un respaldo.</p>
+      <div class="dialogo-acciones">
+        <button class="boton" value="cancelar" autofocus>No borrar</button>
+        <button class="boton boton-peligro" value="borrar">Borrar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Copia de los documentos que se imprime o se guarda en PDF -->
+  <article class="impresion" id="impresion" aria-hidden="true"></article>
 
   <div class="avisos" id="avisos" role="status" aria-live="polite"></div>
 </body>

@@ -6,6 +6,7 @@ import { Llamada } from './llamada.js';
 import * as Notas from './notas.js';
 import { prepararDocumentos, pintarLista, pintarBitacora, imprimir } from './panel-documentos.js';
 import { prepararDispositivos } from './dispositivos.js';
+import * as Historial from './historial.js';
 
 const salaId = location.pathname.split('/').filter(Boolean).pop() ?? '';
 const tokenMedico = new URLSearchParams(location.hash.slice(1)).get('medico');
@@ -175,6 +176,7 @@ window.addEventListener('beforeunload', (e) => {
 
 function terminarTodo() {
   estado.terminado = true;
+  if (esMedico) Historial.registrarConsulta(salaId, { terminada: Date.now(), duracionMs: estado.duracionFinal ?? duracionActual() });
   cerrarLlamada();
   detenerPantalla();
   estado.detenerMedidor();
@@ -886,6 +888,12 @@ if (esMedico) {
     .en('bienvenida', (m) => {
       estado.nombreMedico = m.nombreMedico;
       estado.nombrePaciente = m.nombrePaciente;
+      // En el historial del inicio, con el enlace para volver si se cierra la pestaña.
+      Historial.registrarConsulta(salaId, {
+        token: tokenMedico,
+        nombreMedico: m.nombreMedico,
+        nombrePaciente: m.paciente?.nombre || m.nombrePaciente
+      });
       estado.espera = m.espera;
       estado.pacienteEnLlamada = Boolean(m.paciente);
       if (m.paciente) estado.nombreOtro = m.paciente.nombre;
@@ -914,6 +922,7 @@ if (esMedico) {
       pintarEspera();
     })
     .en('paciente_admitido', (m) => {
+      Historial.registrarConsulta(salaId, { nombrePaciente: m.nombre });
       estado.pacienteEnLlamada = true;
       estado.nombreOtro = m.nombre;
       estado.sesionPaciente = m.sesion ?? '';
@@ -1054,6 +1063,7 @@ $('#reintentar-medios').addEventListener('click', () => reintentarMedios($('#ale
 $('#reintentar-medios-llamada').addEventListener('click', () => reintentarMedios($('#alerta-llamada')));
 
 $('#borrar-notas').addEventListener('click', () => {
+  Historial.borrarConsulta(salaId);
   Notas.borrarNotas(salaId);
   docs.borrar();
   pintarResumenDocumentos();
