@@ -277,6 +277,10 @@ input[readonly] {
   border-color: var(--linea);
 }
 
+.entrar-estado {
+  margin: 12px 0 0;
+}
+
 .error-form {
   margin: -6px 0 16px;
   font-weight: 500;

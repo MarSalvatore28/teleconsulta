@@ -68,13 +68,14 @@ const docs = prepararDocumentos({
 const registrar = docs.registrar;
 
 const senal = new Senal({
-  alAbrir: ({ reconexion }) => {
+  alAbrir: () => {
     $('#banda-red').hidden = true;
     if (esMedico) {
       senal.enviar({ tipo: 'entrar_medico', sala: salaId, token: tokenMedico });
     } else if (estado.pidioEntrar) {
       entrarComoPaciente();
-    } else if (!reconexion) {
+    } else if (!estado.terminado) {
+      // También al reconectar: si el primer intento falló, la previa aún no sabe con quién es la consulta.
       senal.enviar({ tipo: 'consultar', sala: salaId });
     }
   },
@@ -766,16 +767,26 @@ $('#form-entrar').addEventListener('submit', (e) => {
     $('#nombre-paciente').focus();
     return;
   }
-  if (!senal.abierta) {
-    error.textContent = 'No hay conexión con el servidor. Revisa tu internet; seguimos intentando.';
-    error.hidden = false;
-    return;
-  }
   sessionStorage.setItem(almacen.nombre, nombre);
   estado.pidioEntrar = true;
   $('#boton-entrar').disabled = true;
-  entrarComoPaciente();
+  if (senal.abierta) {
+    $('#boton-entrar').textContent = 'Entrando…';
+    entrarComoPaciente();
+  } else {
+    // Todavía no hay conexión: el pedido queda guardado y alAbrir lo envía apenas se conecte.
+    $('#boton-entrar').textContent = 'Conectando…';
+    $('#entrar-estado').textContent = 'Estamos conectando con el servidor. Entrarás a la sala de espera apenas haya conexión; no cierres esta página.';
+    $('#entrar-estado').hidden = false;
+  }
 });
+
+function restaurarBotonEntrar() {
+  estado.pidioEntrar = false;
+  $('#boton-entrar').disabled = false;
+  $('#boton-entrar').textContent = 'Entrar a la sala de espera';
+  $('#entrar-estado').hidden = true;
+}
 
 $('#salir-espera').addEventListener('click', () => {
   senal.enviar({ tipo: 'colgar' });
@@ -808,9 +819,9 @@ senal
       mostrarMensaje(titulo, texto, opciones);
       return;
     }
-    if (m.codigo === 'espera_llena') {
-      estado.pidioEntrar = false;
-      $('#boton-entrar').disabled = false;
+    if (m.codigo === 'espera_llena' || (estado.pidioEntrar && !$('#vista-previa').hidden && m.codigo !== 'demasiados_mensajes')) {
+      // El servidor no dejó entrar: el formulario vuelve a quedar disponible con el motivo a la vista.
+      restaurarBotonEntrar();
       $('#error-entrar').textContent = m.mensaje;
       $('#error-entrar').hidden = false;
       return;
