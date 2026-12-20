@@ -106,12 +106,16 @@
             <label for="nombre-paciente">tu nombre</label>
             <input id="nombre-paciente" autocomplete="name" maxlength="60" required aria-describedby="error-entrar">
           </div>
+          <label class="casilla" for="acepto-consentimiento">
+            <input type="checkbox" id="acepto-consentimiento" aria-describedby="error-entrar">
+            <span>Acepto que el médico me atienda por video. Leí el <a href="/privacidad#consentimiento" target="_blank" rel="noopener">consentimiento</a> y el <a href="/privacidad#privacidad" target="_blank" rel="noopener">aviso de privacidad</a>.</span>
+          </label>
           <p class="error-form" id="error-entrar" role="alert" hidden></p>
           <button class="boton boton-principal boton-ancho" type="submit" id="boton-entrar">Entrar a la sala de espera</button>
           <p class="ayuda entrar-estado" id="entrar-estado" role="status" hidden></p>
         </form>
       </div>
-      <p class="nota-privacidad">Tu video no se graba. La llamada va directo entre tu equipo y el del médico.</p>
+      <p class="nota-privacidad">Tu video no se graba. La llamada va directo entre tu equipo y el del médico. <a href="/privacidad#privacidad" target="_blank" rel="noopener">Aviso de privacidad</a></p>
     </div>
   </section>
 

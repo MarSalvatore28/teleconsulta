@@ -1,6 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { validarMensaje, limpiarNombre, TAMANO_MAXIMO } from '../src/mensajes.js';
+import { readFileSync } from 'node:fs';
+import { validarMensaje, limpiarNombre, TAMANO_MAXIMO, VERSION_CONSENTIMIENTO } from '../src/mensajes.js';
 import { Limitador } from '../src/limitador.js';
 
 const json = (obj) => JSON.stringify(obj);
@@ -44,8 +45,27 @@ describe('validarMensaje', () => {
   test('el nombre del paciente es obligatorio y tiene largo máximo', () => {
     assert.equal(validarMensaje(json({ tipo: 'entrar_paciente', sala: 'abcdefghjk', nombre: '   ' })).ok, false);
     assert.equal(validarMensaje(json({ tipo: 'entrar_paciente', sala: 'abcdefghjk', nombre: 'x'.repeat(61) })).ok, false);
-    const r = validarMensaje(json({ tipo: 'entrar_paciente', sala: 'abcdefghjk', nombre: 'Ana\u0000 María' }));
+    const r = validarMensaje(json({ tipo: 'entrar_paciente', sala: 'abcdefghjk', nombre: 'Ana\u0000 María', consentimiento: VERSION_CONSENTIMIENTO }));
     assert.equal(r.mensaje.nombre, 'Ana María');
+  });
+
+  test('el paciente no entra sin aceptar el consentimiento vigente', () => {
+    const base = { tipo: 'entrar_paciente', sala: 'abcdefghjk', nombre: 'Rosa Quimís' };
+    const sin = validarMensaje(json(base));
+    assert.equal(sin.ok, false);
+    assert.match(sin.error, /consentimiento/);
+    assert.equal(validarMensaje(json({ ...base, consentimiento: '2020-01' })).ok, false);
+    assert.equal(validarMensaje(json({ ...base, consentimiento: true })).ok, false);
+    const con = validarMensaje(json({ ...base, consentimiento: VERSION_CONSENTIMIENTO }));
+    assert.equal(con.ok, true);
+    assert.equal(con.mensaje.consentimiento, VERSION_CONSENTIMIENTO);
+  });
+
+  test('la página del paciente manda la misma versión del consentimiento', () => {
+    const sala = readFileSync(new URL('../public/js/sala.js', import.meta.url), 'utf8');
+    assert.match(sala, new RegExp(`VERSION_CONSENTIMIENTO = '${VERSION_CONSENTIMIENTO}'`));
+    const pagina = readFileSync(new URL('../public/privacidad.html', import.meta.url), 'utf8');
+    assert.match(pagina, new RegExp(`Versión ${VERSION_CONSENTIMIENTO}`));
   });
 
   test('valida la forma del candidato ICE', () => {

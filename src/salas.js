@@ -191,7 +191,7 @@ export class Salas {
   }
 
   #listaEspera(sala) {
-    return [...sala.espera.values()].map(({ id, nombre, desde }) => ({ id, nombre, desde }));
+    return [...sala.espera.values()].map(({ id, nombre, desde, consentimiento }) => ({ id, nombre, desde, consentimiento }));
   }
 
   #datosDe(conexion) {
@@ -328,7 +328,8 @@ export class Salas {
         nombre: m.nombre,
         clave: this.crearToken(),
         conexion,
-        desde: this.reloj()
+        desde: this.reloj(),
+        consentimiento: m.consentimiento ?? null
       };
       sala.espera.set(paciente.id, paciente);
       this.#conexiones.set(conexion, { salaId: sala.id, rol: 'espera', pacienteId: paciente.id });

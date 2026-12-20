@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { crearServidor, leerIceServers, ipDe, origenPermitido } from '../src/servidor.js';
+import { VERSION_CONSENTIMIENTO } from '../src/mensajes.js';
 
 let servidor;
 let base;
@@ -115,13 +116,15 @@ test('flujo completo: crear, esperar, admitir, reenviar señales, intruso y sali
   const paciente = await conectar();
   paciente.enviar({ tipo: 'consultar', sala });
   assert.equal((await paciente.esperar('sala')).nombreMedico, 'Dra. Paula Andrade');
-  paciente.enviar({ tipo: 'entrar_paciente', sala, nombre: 'Rosa Quimís' });
+  paciente.enviar({ tipo: 'entrar_paciente', sala, nombre: 'Rosa Quimís', consentimiento: VERSION_CONSENTIMIENTO });
   const enEspera = await paciente.esperar('en_espera');
   assert.equal(enEspera.medicoConectado, true);
 
   const { lista } = await medico.esperar('espera');
   assert.equal(lista.length, 1);
   assert.equal(lista[0].nombre, 'Rosa Quimís');
+  // El médico sabe qué versión del consentimiento aceptó, para su bitácora.
+  assert.equal(lista[0].consentimiento, VERSION_CONSENTIMIENTO);
 
   // Antes de ser admitido, el paciente no puede mandar señales.
   paciente.enviar({ tipo: 'offer', sdp: 'v=0 antes de tiempo' });
@@ -149,7 +152,7 @@ test('flujo completo: crear, esperar, admitir, reenviar señales, intruso y sali
   // Un tercero con el enlace del paciente: queda en espera, no puede ser
   // admitido mientras la sala esté llena y sus señales no llegan a nadie.
   const tercero = await conectar();
-  tercero.enviar({ tipo: 'entrar_paciente', sala, nombre: 'Desconocido' });
+  tercero.enviar({ tipo: 'entrar_paciente', sala, nombre: 'Desconocido', consentimiento: VERSION_CONSENTIMIENTO });
   await tercero.esperar('en_espera');
   const espera2 = await medico.esperar('espera');
   medico.enviar({ tipo: 'admitir', id: espera2.lista[0].id });

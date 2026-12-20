@@ -12,7 +12,12 @@ const esMedico = Boolean(tokenMedico);
 const rol = esMedico ? 'medico' : 'paciente';
 document.body.dataset.rol = rol;
 
+// Versión del texto de /privacidad que acepta el paciente. Tiene que ser la
+// misma que VERSION_CONSENTIMIENTO en src/mensajes.js (lo revisa una prueba).
+const VERSION_CONSENTIMIENTO = '2026-12';
+
 const almacen = {
+  consentimiento: `teleconsulta.consentimiento.${salaId}`,
   clave: `teleconsulta.clave.${salaId}`,
   nombre: `teleconsulta.nombre.${salaId}`,
   inicio: `teleconsulta.inicio.${salaId}.${rol}`
@@ -782,15 +787,17 @@ $('#copiar-sala').addEventListener('click', async () => {
 function entrarComoPaciente() {
   const nombre = sessionStorage.getItem(almacen.nombre) || $('#nombre-paciente').value.trim();
   const clave = sessionStorage.getItem(almacen.clave);
-  senal.enviar({ tipo: 'entrar_paciente', sala: salaId, nombre, ...(clave ? { clave } : {}) });
+  senal.enviar({ tipo: 'entrar_paciente', sala: salaId, nombre, consentimiento: VERSION_CONSENTIMIENTO, ...(clave ? { clave } : {}) });
 }
 
 $('#form-entrar').addEventListener('submit', (e) => {
   e.preventDefault();
   const error = $('#error-entrar');
   const nombre = $('#nombre-paciente').value.trim();
+  const acepto = $('#acepto-consentimiento');
   error.hidden = true;
   $('#nombre-paciente').removeAttribute('aria-invalid');
+  acepto.removeAttribute('aria-invalid');
   if (!nombre) {
     error.textContent = 'Escribe tu nombre para que el médico sepa quién eres.';
     error.hidden = false;
@@ -798,6 +805,14 @@ $('#form-entrar').addEventListener('submit', (e) => {
     $('#nombre-paciente').focus();
     return;
   }
+  if (!acepto.checked) {
+    error.textContent = 'Para entrar, marca la casilla: aceptas la consulta por video y leíste el aviso de privacidad.';
+    error.hidden = false;
+    acepto.setAttribute('aria-invalid', 'true');
+    acepto.focus();
+    return;
+  }
+  sessionStorage.setItem(almacen.consentimiento, VERSION_CONSENTIMIENTO);
   sessionStorage.setItem(almacen.nombre, nombre);
   estado.pidioEntrar = true;
   $('#boton-entrar').disabled = true;
@@ -892,7 +907,8 @@ if (esMedico) {
       const nuevo = m.lista.find((p) => !antes.has(p.id));
       if (nuevo) {
         avisar(`${nuevo.nombre} entró a la sala de espera.`);
-        registrar(`${nuevo.nombre} entró a la sala de espera`);
+        const acepto = nuevo.consentimiento ? ` y aceptó el consentimiento y el aviso de privacidad (versión ${nuevo.consentimiento})` : '';
+        registrar(`${nuevo.nombre} entró a la sala de espera${acepto}`);
       }
       pintarEspera();
     })
@@ -1168,6 +1184,8 @@ async function arrancar() {
     senal.conectar();
   } else {
     mostrarVista('previa');
+    // Si ya aceptó en esta pestaña (por ejemplo, recargó la página), no se le pide de nuevo.
+    $('#acepto-consentimiento').checked = sessionStorage.getItem(almacen.consentimiento) === VERSION_CONSENTIMIENTO;
     senal.conectar();
     await prepararMedios($('#alerta-medios'));
     estado.detenerMedidor = medirNivel(estado.stream, $('#medidor-nivel'));

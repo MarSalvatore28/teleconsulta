@@ -2,6 +2,9 @@
 // cumple se rechaza antes de tocar la lógica de las salas.
 
 export const TAMANO_MAXIMO = 64 * 1024;
+// Versión del consentimiento y aviso de privacidad (public/privacidad.html).
+// Si cambia el texto, se cambia aquí y en public/js/sala.js.
+export const VERSION_CONSENTIMIENTO = '2026-12';
 const LARGO_NOMBRE = 60;
 const LARGO_SDP = 60000;
 const LARGO_CANDIDATO = 1024;
@@ -72,6 +75,10 @@ const ESQUEMAS = {
       nombre: nombre(m.nombre, 'Tu nombre', true)
     };
     if (m.clave !== undefined && m.clave !== null) datos.clave = texto(m.clave, 'La clave del paciente', RE_TOKEN);
+    if (m.consentimiento !== VERSION_CONSENTIMIENTO) {
+      throw new Error('Para entrar tienes que aceptar el consentimiento y el aviso de privacidad. Si ya lo marcaste, recarga la página.');
+    }
+    datos.consentimiento = m.consentimiento;
     return datos;
   },
   admitir: (m) => ({ id: texto(m.id, 'El paciente', RE_ID) }),
