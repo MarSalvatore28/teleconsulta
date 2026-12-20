@@ -111,7 +111,6 @@ function filaConsulta(c) {
   accion.setAttribute('aria-hidden', 'true');
   accion.textContent = '→';
   boton.append(textos, estado, accion);
-  boton.setAttribute('aria-label', `${nombre.textContent}, ${partes.join(', ')}, ${estado.textContent}. Ver la consulta`);
   boton.addEventListener('click', () => abrirDetalle(c.sala));
   li.append(boton);
   return li;

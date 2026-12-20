@@ -19,6 +19,10 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 - Si el paciente vuelve a entrar desde otro equipo o navegador, el panel le ofrece reenviarle los documentos anteriores, con confirmación, porque el sistema no puede saber solo que es la misma persona.
 - Antes de que entre el paciente, el botón rojo dice «Cerrar sala»; con el paciente en la llamada, «Colgar».
 - Al colgar ve un resumen con la duración, las notas, los documentos emitidos y la bitácora, y puede imprimirlos todos juntos. El `.txt` lleva todo eso.
+- Guarda sus recetas frecuentes como plantillas («Resfriado común») y las usa con un toque: llenan medicamentos e indicaciones, y las revisa antes de emitir.
+- En el inicio tiene el historial de sus consultas en ese navegador: cuándo fue cada una, si sigue abierta, cuántos documentos emitió y si tiene notas. Al tocar una se abre un panel a la derecha con las notas, los documentos (para leerlos o imprimirlos), la bitácora y el `.txt`. Si cerró la pestaña por error, desde ahí vuelve a su sala con su clave de médico.
+- Descarga un respaldo (`.json`) con sus consultas y plantillas y lo restaura en otro equipo. El respaldo no lleva la clave de médico, y al restaurar cada documento vuelve a pasar la revisión del código de verificación: uno alterado se descarta.
+- Instala Teleconsulta como app en la computadora o el celular, con su ícono. Si se cae el internet, ve una página que lo explica y que vuelve sola a la consulta cuando regresa la conexión.
 
 **Para el paciente**
 - Abre el enlace, ve su cámara y un medidor del micrófono antes de entrar.
@@ -66,7 +70,7 @@ Algunas decisiones:
 - **Perfect negotiation.** Los dos lados pueden mandar ofertas cuando lo necesitan (al empezar, al compartir pantalla, al reiniciar ICE). Si chocan, el paciente cede y el médico sigue. Así no hay que coordinar a mano quién llama a quién, y la reconexión es la misma negociación de siempre.
 - **Token de médico.** Al crear la consulta, el servidor genera un token aleatorio y guarda solo su hash SHA-256; lo compara en tiempo constante. El token va después del `#` en el enlace del médico, así que el navegador no lo manda en las peticiones HTTP. Con el enlace del paciente nadie puede entrar como médico ni saltarse la sala de espera.
 - **Las notas no salen del navegador.** Se guardan en `localStorage` y se descargan como texto. No viajan por el WebSocket ni por el canal de datos, y la interfaz lo dice al lado del formulario. En un equipo compartido conviene borrarlas al terminar; el resumen tiene un botón para eso.
-- **El servidor solo reenvía.** Las salas viven en memoria y vencen tras 30 minutos sin nadie conectado. Cada sala admite un médico y un paciente. Cada mensaje se valida (tipo, campos, tamaño) y `offer`, `answer` y `candidate` solo pasan entre los dos participantes admitidos. Hay un límite de mensajes por conexión.
+- **El servidor solo reenvía.** Las salas viven en memoria y vencen tras 30 minutos sin nadie conectado. Con `SALAS_ARCHIVO` se respaldan en disco (solo hashes de las claves, escritura atómica) y sobreviven a publicar una versión nueva: el médico y el paciente se reconectan solos a la misma sala. Cada sala admite un médico y un paciente. Cada mensaje se valida (tipo, campos, tamaño) y `offer`, `answer` y `candidate` solo pasan entre los dos participantes admitidos. Hay un límite de mensajes por conexión.
 - **Límites por origen e IP.** El WebSocket solo acepta conexiones abiertas desde la propia página (cabecera `Origin`), para que otra web no pueda usarlo a nombre de quien la visita. Por IP hay un máximo de conexiones abiertas, de salas abiertas y de salas nuevas por hora, así un script no llena el servidor.
 - **Documentos solo con la consulta en vivo.** Los botones para emitir se activan cuando la videollamada está conectada y el canal de datos abierto, no antes ni después. El documento viaja por ese canal directo, nunca por el servidor. El médico lo guarda en `localStorage` junto a sus notas y el paciente en `sessionStorage` de su pestaña. Si el paciente recarga la página, el médico le reenvía lo emitido y el paciente descarta lo repetido. El reenvío va atado a la sesión del paciente que da el servidor (derivada de su clave secreta), no a su nombre: si después entra otra persona a la sala, aunque escriba el mismo nombre, no recibe nada ajeno.
 - **Código de verificación, no firma.** Cada documento lleva un código corto sacado del SHA-256 de su contenido. El paciente recalcula el código al recibirlo y descarta cualquier documento que no cuadre, que pase los tamaños permitidos o que traiga campos de más. El médico tiene los mismos códigos en su `.txt`, así que se puede comparar una copia impresa con su registro. No es una firma electrónica (para eso hace falta un certificado y un servidor), y el propio documento lo dice.
@@ -106,8 +110,10 @@ Así, cada vez que alguien abre la sala, `/config` entrega un usuario que vence 
 
 ```
 public/              páginas, estilos y JavaScript del navegador
-  index.html         crear la consulta
+  index.html         crear la consulta e historial del médico
   privacidad.html    consentimiento, aviso de privacidad y términos para médicos
+  sin-conexion.html  página que se muestra sin internet
+  manifest.webmanifest, sw.js, iconos/  app instalable; el service worker va siempre primero a la red
   sala.html          vista previa, sala de espera, llamada y resumen
   css/estilos.css    estilos de todas las vistas
   fonts/             tipografías woff2 y sus licencias OFL
@@ -118,10 +124,16 @@ public/              páginas, estilos y JavaScript del navegador
   js/notas.js        notas del médico en localStorage y exportación a .txt
   js/documentos.js   documentos de la consulta: crear, sellar con código, validar (sin DOM)
   js/panel-documentos.js  panel de documentos y bitácora, impresión y PDF
+  js/plantillas.js   plantillas de receta del médico
+  js/historial.js    historial de consultas del médico y respaldo .json
+  js/inicio.js       página de inicio: crear consulta, historial y panel de detalle
+  js/errores.js      envía al servidor los errores de JavaScript de la página
+  js/app.js          registra el service worker y ofrece instalar la app
 src/salas.js         salas, sala de espera y permisos (sin dependencias)
 src/mensajes.js      validación de los mensajes del WebSocket
 src/limitador.js     límite de mensajes por conexión
-src/servidor.js      Express, WebSocket y rutas /config y /salud
+src/servidor.js      Express, WebSocket y rutas /config, /salud y /api/error-navegador
+src/respaldo.js      respaldo de las salas en disco para sobrevivir a un reinicio
 src/turn.js          credenciales temporales para un TURN propio (coturn)
 test/                pruebas unitarias y de integración
 ```
