@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { revisarUnaVez, vigilar, avisar, duracion, horaEcuador, DIAS_AVISO_CERTIFICADO } from '../scripts/vigilar.js';
+
+const BASE = 'https://demo.ejemplo';
+const json = (cuerpo, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { 'content-type': 'application/json' } });
+const html = (status = 200) => new Response('<!DOCTYPE html>', { status, headers: { 'content-type': 'text/html' } });
+
+/** fetch de mentira: responde según la ruta pedida. */
+function fetchFalso(rutas) {
+  const pedidos = [];
+  const fn = async (url) => {
+    const ruta = new URL(url).pathname;
+    pedidos.push(ruta);
+    const r = rutas[ruta];
+    if (r instanceof Error) throw r;
+    return typeof r === 'function' ? r() : r;
+  };
+  fn.pedidos = pedidos;
+  return fn;
+}
+
+/** Issues de GitHub en memoria. */
+function githubFalso(iniciales = []) {
+  const issues = iniciales.map((i) => ({ comentarios: [], state: 'open', ...i }));
+  let siguiente = 100;
+  return {
+    issues,
+    abierto: async (etiqueta) => issues.find((i) => i.state === 'open' && i.labels.includes(etiqueta)) ?? null,
+    crear: async (title, body, etiqueta) => {
+      const i = { number: siguiente++, title, body, labels: [etiqueta], state: 'open', comentarios: [], created_at: new Date().toISOString() };
+      issues.push(i);
+      return i;
+    },
+    comentar: async (n, cuerpo) => { issues.find((i) => i.number === n).comentarios.push(cuerpo); },
+    cerrar: async (n) => { issues.find((i) => i.number === n).state = 'closed'; }
+  };
+}
+
+const sano = () => ({ '/salud': () => json({ estado: 'ok', salas: 0 }), '/': () => html() });
+
+test('vigilancia: la demo sana pasa en el primer intento', async () => {
+  const f = fetchFalso(sano());
+  const r = await vigilar(BASE, { fetchFn: f, pausaMs: 0 });
+  assert.equal(r.caida, false);
+  assert.equal(r.intentos, 1);
+  assert.deepEqual(f.pedidos, ['/salud', '/']);
+});
+
+test('vigilancia: un tropiezo breve (como un reinicio al publicar) no cuenta como caída', async () => {
+  let veces = 0;
+  const f = fetchFalso({ ...sano(), '/salud': () => (++veces === 1 ? json({}, 502) : json({ estado: 'ok' })) });
+  const r = await vigilar(BASE, { fetchFn: f, pausaMs: 0 });
+  assert.equal(r.caida, false);
+  assert.equal(r.intentos, 2);
+});
+
+test('vigilancia: tres fallas seguidas son caída, con el motivo de la última', async () => {
+  const f = fetchFalso({ '/salud': () => json({}, 502) });
+  const r = await vigilar(BASE, { fetchFn: f, pausaMs: 0 });
+  assert.equal(r.caida, true);
+  assert.equal(r.intentos, 3);
+  assert.equal(r.motivo, '/salud respondió 502');
+});
+
+test('vigilancia: distingue no conectar, tardar, no decir «ok» y la página de inicio caída', async () => {
+  const sinRed = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+  assert.match((await revisarUnaVez(BASE, { fetchFn: fetchFalso({ '/salud': sinRed }) })).motivo, /no se pudo conectar \(ECONNREFUSED\)/);
+
+  const tarda = Object.assign(new Error('lento'), { name: 'TimeoutError' });
+  assert.equal((await revisarUnaVez(BASE, { fetchFn: fetchFalso({ '/salud': tarda }), limiteMs: 10_000 })).motivo, '/salud: no respondió en 10 s');
+
+  assert.equal((await revisarUnaVez(BASE, { fetchFn: fetchFalso({ '/salud': () => json({ estado: 'mal' }) }) })).motivo, '/salud respondió, pero no dice «ok»');
+  assert.equal((await revisarUnaVez(BASE, { fetchFn: fetchFalso({ '/salud': () => new Response('<html>') }) })).motivo, '/salud respondió, pero no dice «ok»');
+
+  assert.equal((await revisarUnaVez(BASE, { fetchFn: fetchFalso({ ...sano(), '/': () => html(500) }) })).motivo, 'La página de inicio respondió 500');
+});
+
+test('vigilancia: respeta la ruta de la dirección vigilada', async () => {
+  const f = fetchFalso({ '/demo/salud': () => json({ estado: 'ok' }), '/demo/': () => html() });
+  assert.equal((await revisarUnaVez(`${BASE}/demo`, { fetchFn: f })).ok, true);
+});
+
+test('vigilancia: una caída abre un solo issue que menciona al dueño', async () => {
+  const gh = githubFalso();
+  const caida = { caida: true, intentos: 3, pausaMs: 20_000, motivo: '/salud: no respondió en 10 s' };
+  const hecho = await avisar({ resultado: caida, certificado: null, gh, base: BASE, dueno: 'dueno', enlace: 'https://github.com/x/runs/1' });
+  assert.equal(gh.issues.length, 1);
+  const [issue] = gh.issues;
+  assert.equal(issue.title, 'La demo no responde');
+  assert.deepEqual(issue.labels, ['caida']);
+  assert.match(issue.body, /^@dueno la demo dejó de responder\./);
+  assert.match(issue.body, /no respondió en 10 s \(3 intentos, con 20 s entre uno y otro\)/);
+  assert.match(issue.body, /pm2 logs teleconsulta/);
+  assert.match(issue.body, /\[Revisión que lo detectó\]\(https:\/\/github\.com\/x\/runs\/1\)/);
+  assert.match(hecho[0], /abrió el issue #100/);
+
+  // Mientras siga caída, no se repite el aviso.
+  const otra = await avisar({ resultado: caida, certificado: null, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(gh.issues.length, 1);
+  assert.match(otra[0], /ya está abierto/);
+});
+
+test('vigilancia: al volver comenta cuánto duró y cierra el issue', async () => {
+  const gh = githubFalso([{ number: 7, labels: ['caida'], created_at: '2026-12-20T08:00:00Z' }]);
+  const ahora = new Date('2026-12-20T08:25:00Z');
+  const hecho = await avisar({ resultado: { caida: false, intentos: 1, ms: 80 }, certificado: null, gh, base: BASE, dueno: 'dueno', ahora });
+  const [issue] = gh.issues;
+  assert.equal(issue.state, 'closed');
+  assert.match(issue.comentarios[0], /volvió a responder: 20 dic 2026, 3:25 a\. m\. \(hora de Ecuador\)/);
+  assert.match(issue.comentarios[0], /Estuvo caída unos 25 minutos/);
+  assert.match(hecho[0], /cerró el issue #7/);
+});
+
+test('vigilancia: sin caída ni issue abierto no hace nada', async () => {
+  const gh = githubFalso();
+  const hecho = await avisar({ resultado: { caida: false }, certificado: { dias: 70, vence: new Date() }, gh, base: BASE, dueno: 'dueno' });
+  assert.deepEqual(hecho, []);
+  assert.equal(gh.issues.length, 0);
+});
+
+test('vigilancia: el simulacro se nota en el título y en el texto', async () => {
+  const gh = githubFalso();
+  await avisar({ resultado: { caida: true, intentos: 1, motivo: 'Simulacro: no se revisó la demo' }, certificado: null, gh, base: BASE, dueno: 'dueno', simulacro: true });
+  assert.equal(gh.issues[0].title, 'Simulacro: la demo no responde');
+  assert.match(gh.issues[0].body, /\*\*simulacro\*\*/);
+  assert.doesNotMatch(gh.issues[0].body, /intentos/);
+});
+
+test('vigilancia: avisa del certificado antes de que venza y cierra al renovarse', async () => {
+  const gh = githubFalso();
+  const vence = new Date('2027-01-01T12:00:00Z');
+  await avisar({ resultado: { caida: false }, certificado: { dias: DIAS_AVISO_CERTIFICADO - 1, vence }, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(gh.issues[0].title, `El certificado HTTPS vence en ${DIAS_AVISO_CERTIFICADO - 1} días`);
+  assert.deepEqual(gh.issues[0].labels, ['certificado']);
+  assert.match(gh.issues[0].body, /certbot renew/);
+
+  await avisar({ resultado: { caida: false }, certificado: { dias: 89, vence }, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(gh.issues[0].state, 'closed');
+  assert.match(gh.issues[0].comentarios[0], /Certificado renovado/);
+
+  const otro = githubFalso();
+  await avisar({ resultado: { caida: false }, certificado: { dias: -2, vence }, gh: otro, base: BASE, dueno: 'dueno' });
+  assert.equal(otro.issues[0].title, 'El certificado HTTPS de la demo venció');
+});
+
+test('vigilancia: duraciones y horas legibles', () => {
+  assert.equal(duracion(20_000), 'alrededor de 1 minuto');
+  assert.equal(duracion(25 * 60_000), 'unos 25 minutos');
+  assert.equal(duracion(60 * 60_000), '1 h');
+  assert.equal(duracion(130 * 60_000), '2 h 10 min');
+  assert.equal(horaEcuador(new Date('2026-12-20T20:05:00Z')), '20 dic 2026, 3:05 p. m.');
+});

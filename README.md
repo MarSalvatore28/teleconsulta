@@ -135,6 +135,7 @@ src/limitador.js     límite de mensajes por conexión
 src/servidor.js      Express, WebSocket y rutas /config, /salud y /api/error-navegador
 src/respaldo.js      respaldo de las salas en disco para sobrevivir a un reinicio
 src/turn.js          credenciales temporales para un TURN propio (coturn)
+scripts/vigilar.js   vigila la demo desde GitHub Actions y avisa con un issue si se cae
 test/                pruebas unitarias y de integración
 ```
 
@@ -162,6 +163,17 @@ El navegador solo deja usar la cámara en `https://` o en `localhost`. Para prob
 | `ORIGENES_PERMITIDOS` | Otros orígenes que pueden abrir el WebSocket, separados por coma, por ejemplo el dominio viejo durante un cambio | solo el propio |
 
 `GET /salud` devuelve el estado del servidor, el número de salas y conexiones y cuántos errores reportaron los navegadores, para monitoreo. Los errores de JavaScript de las páginas llegan a `POST /api/error-navegador` y quedan en el registro del servidor en una línea, sin la clave del médico ni datos de la consulta.
+
+### Alertas si se cae
+
+El workflow `Vigilancia` (`.github/workflows/vigilancia.yml`) revisa la demo desde fuera del VPS cada 5 minutos: que `/salud` diga «ok» y que cargue la página de inicio. Antes de dar la alarma lo intenta tres veces con 20 segundos entre una y otra, así que un reinicio por una publicación no despierta a nadie.
+
+- **Si no responde**, abre un issue con la etiqueta `caida` que menciona al dueño del repositorio. GitHub lo avisa por correo (hace falta tener activado el correo para las menciones en la configuración de notificaciones). Trae qué falló, desde cuándo y qué revisar en el servidor.
+- **Cuando vuelve**, comenta la hora y cuánto duró la caída, y cierra el issue. Mientras siga caída no repite el aviso.
+- **El certificado HTTPS**: si le quedan menos de 14 días, abre un issue con la etiqueta `certificado`; lo cierra cuando se renueva.
+- **Para probar que el aviso llega**: Actions → Vigilancia → Run workflow → marcar «simulacro». Abre un issue de prueba sin tocar la demo, y la siguiente revisión normal lo cierra.
+
+Para vigilar otra dirección, crea la variable del repositorio `URL_VIGILADA`. GitHub puede atrasar unos minutos las ejecuciones programadas, y en un repositorio público las apaga si pasan 60 días sin cambios en el repositorio: se vuelven a encender desde la pestaña Actions.
 
 ## Publicarlo
 
