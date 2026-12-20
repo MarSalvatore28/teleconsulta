@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -26,13 +27,16 @@ export function leerIceServers(valor, avisar = () => {}) {
 }
 
 // IP de quien se conecta. Detrás de nginx todo llega desde 127.0.0.1 y la IP
-// real viene en X-Real-IP, que nginx escribe siempre (no la deja pasar del
-// cliente). Esa cabecera solo se cree si la conexión viene de la misma máquina.
-export function ipDe(req) {
+// real viene en X-Real-IP. Esa cabecera solo se cree si quien instala lo pide
+// (CONFIAR_PROXY=1, con un proxy que la escriba siempre: en nginx,
+// `proxy_set_header X-Real-IP $remote_addr;`), si la conexión viene de la
+// misma máquina y si es una IP válida. Si no, se usa la dirección del socket.
+export function ipDe(req, confiarProxy = false) {
   const directa = (req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+  if (!confiarProxy) return directa;
   const local = directa === '127.0.0.1' || directa === '::1';
-  const real = req.headers['x-real-ip'];
-  return local && typeof real === 'string' && real ? real.trim() : directa;
+  const real = typeof req.headers['x-real-ip'] === 'string' ? req.headers['x-real-ip'].trim() : '';
+  return local && isIP(real) ? real : directa;
 }
 
 // Un navegador siempre manda Origin al abrir un WebSocket. Si viene, tiene que
@@ -79,6 +83,7 @@ export function crearServidor({
   intervaloLatidoMs = 30 * 1000,
   maxConexionesPorIp = 40,
   origenesExtra = [],
+  confiarProxy = false,
   registrar = () => {}
 } = {}) {
   const salas = new Salas(opcionesSalas);
@@ -122,7 +127,7 @@ export function crearServidor({
         registrar(`WebSocket rechazado: origen ${origin} no permitido.`);
         return aceptar(false, 403, 'Origen no permitido');
       }
-      if ((conexionesPorIp.get(ipDe(req)) ?? 0) >= maxConexionesPorIp) return aceptar(false, 429, 'Demasiadas conexiones');
+      if ((conexionesPorIp.get(ipDe(req, confiarProxy)) ?? 0) >= maxConexionesPorIp) return aceptar(false, 429, 'Demasiadas conexiones');
       aceptar(true);
     }
   });
@@ -139,7 +144,7 @@ export function crearServidor({
   }
 
   wss.on('connection', (ws, req) => {
-    const ip = ipDe(req);
+    const ip = ipDe(req, confiarProxy);
     conexionesPorIp.set(ip, (conexionesPorIp.get(ip) ?? 0) + 1);
     const limitador = new Limitador(limite);
     let rechazosSeguidos = 0;

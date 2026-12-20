@@ -10,6 +10,8 @@ const { escuchar, cerrar } = crearServidor({
   opcionesSalas: { inactividadMs: minutos * 60 * 1000 },
   // Otros orígenes que pueden abrir el WebSocket, separados por coma (por
   // ejemplo, el dominio viejo mientras se cambia al nuevo).
+  // Detrás de nginx en la misma máquina: la IP del paciente viene en X-Real-IP.
+  confiarProxy: process.env.CONFIAR_PROXY === '1',
   origenesExtra: (process.env.ORIGENES_PERMITIDOS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   registrar: console.log
 });

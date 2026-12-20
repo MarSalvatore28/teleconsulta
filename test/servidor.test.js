@@ -244,16 +244,19 @@ test('origenPermitido acepta orígenes extra configurados', () => {
   assert.equal(origenPermitido('https://viejo.ejemplo.ec', 'consulta.ejemplo.ec', ['https://viejo.ejemplo.ec']), true);
 });
 
-test('ipDe solo cree X-Real-IP si la conexión viene de la misma máquina', () => {
+test('ipDe solo cree X-Real-IP si se pide, desde la misma máquina y con una IP válida', () => {
   const req = (remoteAddress, real) => ({ socket: { remoteAddress }, headers: real ? { 'x-real-ip': real } : {} });
-  assert.equal(ipDe(req('127.0.0.1', '200.1.1.1')), '200.1.1.1');
-  assert.equal(ipDe(req('::ffff:127.0.0.1', '200.1.1.1')), '200.1.1.1');
-  assert.equal(ipDe(req('190.2.2.2', '200.1.1.1')), '190.2.2.2');
+  // Sin CONFIAR_PROXY la cabecera se ignora.
+  assert.equal(ipDe(req('127.0.0.1', '200.1.1.1')), '127.0.0.1');
+  assert.equal(ipDe(req('127.0.0.1', '200.1.1.1'), true), '200.1.1.1');
+  assert.equal(ipDe(req('::ffff:127.0.0.1', '200.1.1.1'), true), '200.1.1.1');
+  assert.equal(ipDe(req('190.2.2.2', '200.1.1.1'), true), '190.2.2.2');
+  assert.equal(ipDe(req('127.0.0.1', 'cualquier cosa'), true), '127.0.0.1');
   assert.equal(ipDe(req('::ffff:190.2.2.2')), '190.2.2.2');
 });
 
 test('limita las conexiones simultáneas por IP', async () => {
-  const chico = crearServidor({ maxConexionesPorIp: 2 });
+  const chico = crearServidor({ maxConexionesPorIp: 2, confiarProxy: true });
   const puerto = await chico.escuchar(0, '127.0.0.1');
   const abrir = (ip) =>
     new Promise((resolver) => {
