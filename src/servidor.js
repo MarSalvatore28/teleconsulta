@@ -7,6 +7,7 @@ import { Salas } from './salas.js';
 import { validarMensaje, TAMANO_MAXIMO } from './mensajes.js';
 import { Limitador } from './limitador.js';
 import { credencialesTurn } from './turn.js';
+import { crearRespaldo } from './respaldo.js';
 
 const CARPETA_PUBLICA = fileURLToPath(new URL('../public/', import.meta.url));
 const ICE_POR_DEFECTO = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -84,10 +85,15 @@ export function crearServidor({
   maxConexionesPorIp = 40,
   origenesExtra = [],
   confiarProxy = false,
+  // Archivo donde se respaldan las salas para sobrevivir a un reinicio; sin él no se respaldan.
+  archivoSalas = null,
   registrar = () => {}
 } = {}) {
   const salas = new Salas(opcionesSalas);
+  const respaldo = archivoSalas ? crearRespaldo({ archivo: archivoSalas, salas, registrar }) : null;
+  respaldo?.cargar();
   const inicio = Date.now();
+  const errores = { total: 0, porIp: new Map() };
   const app = express();
   app.disable('x-powered-by');
   app.use(cabecerasSeguras);
@@ -102,8 +108,30 @@ export function crearServidor({
       estado: 'ok',
       salas: salas.totalSalas,
       conexiones: wss.clients.size,
-      segundosActivo: Math.round((Date.now() - inicio) / 1000)
+      segundosActivo: Math.round((Date.now() - inicio) / 1000),
+      erroresNavegador: errores.total
     });
+  });
+
+  // Errores de JavaScript de los navegadores, para enterarse de fallas que el
+  // médico o el paciente no reportan. Solo texto técnico: la página manda la
+  // ruta sin el # (donde va la clave del médico), nunca nombres ni contenido.
+  app.post('/api/error-navegador', express.json({ limit: '4kb' }), (req, res) => {
+    const ip = ipDe(req, confiarProxy);
+    let limitador = errores.porIp.get(ip);
+    if (!limitador) {
+      if (errores.porIp.size > 5000) errores.porIp.clear();
+      limitador = new Limitador({ capacidad: 10, porSegundo: 10 / 60 });
+      errores.porIp.set(ip, limitador);
+    }
+    if (!limitador.permitir()) return res.status(429).end();
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const corto = (v, n) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, n);
+    errores.total += 1;
+    registrar(
+      `Error en el navegador · ${corto(b.pagina, 40)} · ${corto(b.mensaje, 300)} · ${corto(b.fuente, 80)}:${Number(b.linea) || 0}:${Number(b.columna) || 0} · ${corto(b.navegador, 120)}`
+    );
+    res.status(204).end();
   });
 
   app.get('/c/:sala', (req, res) => {
@@ -111,6 +139,13 @@ export function crearServidor({
   });
 
   app.use(express.static(CARPETA_PUBLICA, { extensions: ['html'] }));
+
+  // Cuerpos demasiado grandes o que no son JSON: respuesta corta, sin volcar el error.
+  app.use((error, req, res, next) => {
+    if (error?.type === 'entity.too.large') return res.status(413).end();
+    if (error?.type === 'entity.parse.failed') return res.status(400).end();
+    next(error);
+  });
 
   app.use((req, res) => {
     res.status(404).type('text/plain; charset=utf-8').send('No encontrado');
@@ -141,7 +176,9 @@ export function crearServidor({
     for (const ws of cerrar) {
       if (ws.readyState === WebSocket.OPEN) ws.close(1000, 'fin');
     }
+    if (!cerrando) respaldo?.programar();
   }
+  let cerrando = false;
 
   wss.on('connection', (ws, req) => {
     const ip = ipDe(req, confiarProxy);
@@ -217,6 +254,9 @@ export function crearServidor({
   }
 
   function cerrar() {
+    // Se respalda antes de cortar las conexiones: el proceso nuevo las recibe.
+    respaldo?.guardarYa();
+    cerrando = true;
     clearInterval(latido);
     clearInterval(limpieza);
     for (const ws of wss.clients) ws.terminate();

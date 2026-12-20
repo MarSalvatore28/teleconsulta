@@ -1,3 +1,4 @@
+import './errores.js';
 import { $, formatoDuracion, formatoFecha, formatoHora, iniciales, copiar, enlaceWhatsApp, avisar } from './util.js';
 import { Senal } from './senal.js';
 import { pedirMedios, medirNivel } from './medios.js';

@@ -1,3 +1,4 @@
+import './errores.js';
 import { $, copiar, avisar, enlaceWhatsApp } from './util.js';
 import { pedirUnaVez } from './senal.js';
 

@@ -437,3 +437,49 @@ describe('límites por IP al crear salas', () => {
     assert.equal(crear(salas, undefined).tipo, 'creada');
   });
 });
+
+describe('respaldo de salas para sobrevivir a un reinicio', () => {
+  test('exporta solo hashes y al importar el médico y el paciente admitido vuelven', () => {
+    const { salas } = preparar();
+    const { sala, token, medico } = salaConMedico(salas);
+    const { id, clave } = pacienteEsperando(salas, sala);
+    salas.procesar(medico, { tipo: 'admitir', id });
+    const datos = salas.exportar();
+    const texto = JSON.stringify(datos);
+    assert.equal(texto.includes(token), false, 'el token no se guarda en claro');
+    assert.equal(texto.includes(clave), false, 'la clave del paciente no se guarda en claro');
+
+    const { salas: nuevas } = preparar();
+    assert.equal(nuevas.importar(JSON.parse(texto)), 1);
+    const medico2 = conexion('medico2');
+    assert.deepEqual(tipos(nuevas.procesar(medico2, { tipo: 'entrar_medico', sala, token }), medico2), ['bienvenida']);
+    const paciente2 = conexion('paciente2');
+    const r = nuevas.procesar(paciente2, { tipo: 'entrar_paciente', sala, nombre: 'Rosa Quimís', clave });
+    assert.equal(tipos(r, paciente2)[0], 'admitido', 'el paciente admitido vuelve directo, sin sala de espera');
+  });
+
+  test('un token falso no entra a una sala recuperada', () => {
+    const { salas } = preparar();
+    const { sala } = salaConMedico(salas);
+    const { salas: nuevas } = preparar();
+    nuevas.importar(salas.exportar());
+    const intruso = conexion('intruso');
+    const r = nuevas.procesar(intruso, { tipo: 'entrar_medico', sala, token: 'x'.repeat(32) });
+    assert.equal(para(r, intruso)[0].codigo, 'token_invalido');
+  });
+
+  test('ignora respaldos con otra forma o salas vencidas', () => {
+    const { salas } = preparar();
+    assert.equal(salas.importar(null), 0);
+    assert.equal(salas.importar({ version: 2, salas: [] }), 0);
+    assert.equal(salas.importar({ version: 1, salas: [{ id: 'MAL', tokenHash: 'x' }, null, 3] }), 0);
+    const { salas: vieja, avanzar } = preparar({ duracionMaximaMs: 1000 });
+    crearSala(vieja);
+    const datos = vieja.exportar();
+    avanzar(5000);
+    assert.equal(vieja.importar(datos), 0, 'no repite ids que ya existen');
+    const { salas: otra } = preparar({ duracionMaximaMs: 1000 });
+    datos.salas[0].creada -= 5000;
+    assert.equal(otra.importar(datos), 0, 'una sala más vieja que la duración máxima no vuelve');
+  });
+});

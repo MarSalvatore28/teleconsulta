@@ -12,6 +12,9 @@ const { escuchar, cerrar } = crearServidor({
   // ejemplo, el dominio viejo mientras se cambia al nuevo).
   // Detrás de nginx en la misma máquina: la IP del paciente viene en X-Real-IP.
   confiarProxy: process.env.CONFIAR_PROXY === '1',
+  // Respaldo de las salas para que publicar no corte las consultas. En el
+  // servidor tiene que estar fuera de la carpeta de cada versión.
+  archivoSalas: process.env.SALAS_ARCHIVO || null,
   origenesExtra: (process.env.ORIGENES_PERMITIDOS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   registrar: console.log
 });

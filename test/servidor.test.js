@@ -1,4 +1,7 @@
 import { test, before, after } from 'node:test';
+import { mkdtempSync, rmSync, statSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { crearServidor, leerIceServers, ipDe, origenPermitido } from '../src/servidor.js';
@@ -283,4 +286,78 @@ test('limita las conexiones simultáneas por IP', async () => {
   assert.equal(c.estado, 'abierto');
   for (const x of [b, otra, c]) x.ws.close();
   await chico.cerrar();
+});
+
+test('las salas sobreviven a un reinicio del servidor', async () => {
+  const carpeta = mkdtempSync(join(tmpdir(), 'teleconsulta-'));
+  const archivoSalas = join(carpeta, 'salas.json');
+  try {
+    const uno = crearServidor({ archivoSalas });
+    const p1 = await uno.escuchar(0, '127.0.0.1');
+    const abrir = (puerto) =>
+      new Promise((r) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${puerto}/ws`);
+        const recibidos = [];
+        ws.on('message', (d) => recibidos.push(JSON.parse(d.toString())));
+        ws.once('open', () => r({ ws, recibidos }));
+      });
+    const llega = async (c, tipo) => {
+      for (let i = 0; i < 100; i++) {
+        const m = c.recibidos.find((x) => x.tipo === tipo);
+        if (m) return m;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error(`No llegó ${tipo}`);
+    };
+    const medico = await abrir(p1);
+    medico.ws.send(JSON.stringify({ tipo: 'crear', nombreMedico: 'Dra. Paula Andrade' }));
+    const { sala, token } = await llega(medico, 'creada');
+    medico.ws.send(JSON.stringify({ tipo: 'entrar_medico', sala, token }));
+    await llega(medico, 'bienvenida');
+    const paciente = await abrir(p1);
+    paciente.ws.send(JSON.stringify({ tipo: 'entrar_paciente', sala, nombre: 'Rosa Quimís', consentimiento: VERSION_CONSENTIMIENTO }));
+    await llega(paciente, 'en_espera');
+    const { lista } = await llega(medico, 'espera').then(() => new Promise((r) => setTimeout(() => r(medico.recibidos.filter((m) => m.tipo === 'espera').at(-1)), 50)));
+    medico.ws.send(JSON.stringify({ tipo: 'admitir', id: lista[0].id }));
+    const { clave } = await llega(paciente, 'admitido');
+    await uno.cerrar();
+
+    if (process.platform !== 'win32') assert.equal(statSync(archivoSalas).mode & 0o777, 0o600);
+    assert.equal(readFileSync(archivoSalas, 'utf8').includes(token), false);
+
+    const dos = crearServidor({ archivoSalas });
+    const p2 = await dos.escuchar(0, '127.0.0.1');
+    const medico2 = await abrir(p2);
+    medico2.ws.send(JSON.stringify({ tipo: 'entrar_medico', sala, token }));
+    await llega(medico2, 'bienvenida');
+    const paciente2 = await abrir(p2);
+    paciente2.ws.send(JSON.stringify({ tipo: 'entrar_paciente', sala, nombre: 'Rosa Quimís', clave, consentimiento: VERSION_CONSENTIMIENTO }));
+    await llega(paciente2, 'admitido');
+    await llega(medico2, 'par_listo');
+    medico2.ws.close();
+    paciente2.ws.close();
+    await dos.cerrar();
+  } finally {
+    rmSync(carpeta, { recursive: true, force: true });
+  }
+});
+
+test('recibe errores del navegador, en una línea y con límite', async () => {
+  const lineas = [];
+  const s = crearServidor({ registrar: (t) => lineas.push(t) });
+  const puerto = await s.escuchar(0, '127.0.0.1');
+  const mandar = (cuerpo) =>
+    fetch(`http://127.0.0.1:${puerto}/api/error-navegador`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const r = await mandar({ pagina: '/c/sala', mensaje: 'falló algo\nInyectado: sí', fuente: '/js/sala.js', linea: 10, columna: 2, navegador: 'Chrome' });
+  assert.equal(r.status, 204);
+  assert.equal(lineas.length, 1);
+  assert.equal(lineas[0].includes('\n'), false, 'un salto de línea no puede fabricar otra línea en el registro');
+  assert.match(lineas[0], /falló algo Inyectado/);
+  let limitado = false;
+  for (let i = 0; i < 15; i++) if ((await mandar({ mensaje: 'x' })).status === 429) limitado = true;
+  assert.ok(limitado, 'a partir de 10 seguidos responde 429');
+  assert.equal((await (await fetch(`http://127.0.0.1:${puerto}/salud`)).json()).erroresNavegador, 10);
+  const grande = await mandar({ mensaje: 'x'.repeat(10000) });
+  assert.ok(grande.status === 413 || grande.status === 429);
+  await s.cerrar();
 });

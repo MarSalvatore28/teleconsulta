@@ -96,6 +96,58 @@ export class Salas {
     this.crearToken = crearToken;
   }
 
+  // Estado que sobrevive a un reinicio del servidor (por ejemplo, al publicar
+  // una versión nueva): las salas con su médico y el paciente admitido, solo
+  // con hashes de las claves. Las conexiones y la sala de espera no se guardan:
+  // al reconectarse, el médico entra con su token y el paciente admitido con su
+  // clave, directo a la llamada; quien esperaba vuelve a la sala de espera.
+  exportar() {
+    return {
+      version: 1,
+      salas: [...this.#salas.values()].map((s) => ({
+        id: s.id,
+        tokenHash: s.tokenHash.toString('hex'),
+        nombreMedico: s.nombreMedico,
+        nombrePaciente: s.nombrePaciente,
+        creada: s.creada,
+        ultimoUso: s.ultimoUso,
+        claveAdmitidaHash: s.claveAdmitidaHash ? s.claveAdmitidaHash.toString('hex') : null,
+        ip: s.ip
+      }))
+    };
+  }
+
+  // Carga lo exportado. Ignora lo que no tenga la forma esperada. Devuelve
+  // cuántas salas recuperó.
+  importar(datos) {
+    if (!datos || datos.version !== 1 || !Array.isArray(datos.salas)) return 0;
+    const hex = (v, largo) => typeof v === 'string' && v.length === largo && /^[0-9a-f]+$/.test(v);
+    const ahora = this.reloj();
+    let cargadas = 0;
+    for (const s of datos.salas) {
+      if (!s || typeof s.id !== 'string' || !/^[a-z0-9]{10}$/.test(s.id) || this.#salas.has(s.id)) continue;
+      if (!hex(s.tokenHash, 64) || (s.claveAdmitidaHash !== null && !hex(s.claveAdmitidaHash, 64))) continue;
+      if (!Number.isFinite(s.creada) || ahora - s.creada >= this.duracionMaximaMs) continue;
+      if (this.#salas.size >= this.maxSalas) break;
+      this.#salas.set(s.id, {
+        id: s.id,
+        tokenHash: Buffer.from(s.tokenHash, 'hex'),
+        nombreMedico: String(s.nombreMedico ?? '').slice(0, 60),
+        nombrePaciente: String(s.nombrePaciente ?? '').slice(0, 60),
+        creada: s.creada,
+        // Se cuenta desde ahora: los dos tienen tiempo de volver a conectarse.
+        ultimoUso: ahora,
+        medico: null,
+        paciente: null,
+        claveAdmitidaHash: s.claveAdmitidaHash ? Buffer.from(s.claveAdmitidaHash, 'hex') : null,
+        espera: new Map(),
+        ip: typeof s.ip === 'string' ? s.ip : null
+      });
+      cargadas += 1;
+    }
+    return cargadas;
+  }
+
   get totalSalas() {
     return this.#salas.size;
   }
@@ -217,7 +269,8 @@ export class Salas {
 
   #admitirPaciente(sala, paciente, efectos) {
     sala.paciente = paciente;
-    sala.claveAdmitida = paciente.clave;
+    // Solo el hash: así tampoco queda la clave en el respaldo en disco.
+    sala.claveAdmitidaHash = resumen(paciente.clave);
     this.#conexiones.set(paciente.conexion, { salaId: sala.id, rol: 'paciente', pacienteId: paciente.id });
     efectos.a(paciente.conexion, {
       tipo: 'admitido',
@@ -256,7 +309,7 @@ export class Salas {
         ultimoUso: ahora,
         medico: null,
         paciente: null,
-        claveAdmitida: null,
+        claveAdmitidaHash: null,
         espera: new Map(),
         ip: ip ?? null
       });
@@ -310,7 +363,7 @@ export class Salas {
       sala.ultimoUso = this.reloj();
 
       // Paciente ya admitido que vuelve después de perder la conexión.
-      if (m.clave && sala.claveAdmitida && tokenValido(m.clave, resumen(sala.claveAdmitida))) {
+      if (m.clave && sala.claveAdmitidaHash && tokenValido(m.clave, sala.claveAdmitidaHash)) {
         if (sala.paciente) {
           const anterior = sala.paciente.conexion;
           this.#conexiones.delete(anterior);
@@ -318,7 +371,7 @@ export class Salas {
           efectos.cerrar.push(anterior);
         }
         const id = sala.paciente?.id ?? this.crearId();
-        this.#admitirPaciente(sala, { id, nombre: m.nombre, clave: sala.claveAdmitida, conexion, desde: this.reloj() }, efectos);
+        this.#admitirPaciente(sala, { id, nombre: m.nombre, clave: m.clave, conexion, desde: this.reloj(), consentimiento: m.consentimiento ?? null }, efectos);
         return;
       }
 
@@ -395,7 +448,7 @@ export class Salas {
       if (sala.paciente?.conexion === conexion) {
         const nombre = sala.paciente.nombre;
         sala.paciente = null;
-        sala.claveAdmitida = null;
+        sala.claveAdmitidaHash = null;
         efectos.a(sala.medico, { tipo: 'paciente_salio', nombre });
       } else if (sala.espera.has(datos.pacienteId)) {
         sala.espera.delete(datos.pacienteId);

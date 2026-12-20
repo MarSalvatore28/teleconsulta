@@ -146,9 +146,10 @@ El navegador solo deja usar la cámara en `https://` o en `localhost`. Para prob
 | `TURN_URLS` | URL `turn:` separadas por comas | sin TURN |
 | `SALA_INACTIVIDAD_MIN` | Minutos sin nadie conectado antes de borrar una sala | `30` |
 | `CONFIAR_PROXY` | `1` si corre detrás de un proxy en la misma máquina que escribe `X-Real-IP` (en nginx, `proxy_set_header X-Real-IP $remote_addr;`). Sin esto, los límites por IP verían a todos como uno solo | apagado |
+| `SALAS_ARCHIVO` | Archivo donde se respaldan las salas (solo hashes de las claves) para que publicar una versión nueva no corte las consultas. Fuera de la carpeta de cada versión | sin respaldo |
 | `ORIGENES_PERMITIDOS` | Otros orígenes que pueden abrir el WebSocket, separados por coma, por ejemplo el dominio viejo durante un cambio | solo el propio |
 
-`GET /salud` devuelve el estado del servidor, el número de salas y conexiones, para monitoreo.
+`GET /salud` devuelve el estado del servidor, el número de salas y conexiones y cuántos errores reportaron los navegadores, para monitoreo. Los errores de JavaScript de las páginas llegan a `POST /api/error-navegador` y quedan en el registro del servidor en una línea, sin la clave del médico ni datos de la consulta.
 
 ## Publicarlo
 
