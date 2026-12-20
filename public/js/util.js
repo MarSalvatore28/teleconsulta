@@ -10,7 +10,8 @@ export function formatoDuracion(ms) {
 }
 
 export function formatoHora(fecha = new Date()) {
-  return fecha.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
+  // Espacios que no se parten: «02:29 a. m.» nunca deja el «m.» solo en otra línea.
+  return fecha.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' }).replace(/\s/g, '\u00a0');
 }
 
 export function formatoFecha(fecha = new Date()) {
