@@ -39,6 +39,13 @@ function resumen(texto) {
   return createHash('sha256').update(String(texto)).digest();
 }
 
+// Identificador de la sesión del paciente admitido, para el médico: el mismo
+// mientras el paciente vuelva con su clave, otro si entra una persona nueva.
+// Se deriva de la clave con un prefijo propio, así no sirve para entrar.
+function sesionDe(clave) {
+  return createHash('sha256').update(`sesion-paciente:${clave}`).digest('hex').slice(0, 24);
+}
+
 function tokenValido(token, hashGuardado) {
   return timingSafeEqual(resumen(token), hashGuardado);
 }
@@ -191,7 +198,7 @@ export class Salas {
       nombreMedico: sala.nombreMedico,
       clave: paciente.clave
     });
-    efectos.a(sala.medico, { tipo: 'paciente_admitido', id: paciente.id, nombre: paciente.nombre });
+    efectos.a(sala.medico, { tipo: 'paciente_admitido', id: paciente.id, nombre: paciente.nombre, sesion: sesionDe(paciente.clave) });
     this.#avisarParListo(sala, efectos);
   }
 
@@ -260,7 +267,7 @@ export class Salas {
         sala: sala.id,
         nombreMedico: sala.nombreMedico,
         nombrePaciente: sala.nombrePaciente,
-        paciente: sala.paciente ? { id: sala.paciente.id, nombre: sala.paciente.nombre } : null,
+        paciente: sala.paciente ? { id: sala.paciente.id, nombre: sala.paciente.nombre, sesion: sesionDe(sala.paciente.clave) } : null,
         espera: this.#listaEspera(sala)
       });
       efectos.a(sala.paciente?.conexion, { tipo: 'medico_conectado' });

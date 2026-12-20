@@ -36,6 +36,7 @@ const estado = {
   temporizadorCronometro: null,
   temporizadorEspera: null,
   abrioSala: false,
+  sesionPaciente: '',
   conexionAnterior: 'new',
   conectoAlgunaVez: false
 };
@@ -58,7 +59,8 @@ const docs = prepararDocumentos({
   enVivo,
   nombres: () => ({
     medico: estado.nombreMedico,
-    paciente: estado.nombreOtro || estado.nombrePaciente
+    paciente: estado.nombreOtro || estado.nombrePaciente,
+    sesion: estado.sesionPaciente
   }),
   panelAbierto: () => !$('#panel-documentos').hidden
 });
@@ -795,6 +797,7 @@ if (esMedico) {
       estado.espera = m.espera;
       estado.pacienteEnLlamada = Boolean(m.paciente);
       if (m.paciente) estado.nombreOtro = m.paciente.nombre;
+      estado.sesionPaciente = m.paciente?.sesion ?? '';
       prepararEnlace();
       $('#ficha-medico').textContent = m.nombreMedico || '—';
       $('#ficha-paciente').textContent = m.paciente?.nombre || m.nombrePaciente || '—';
@@ -820,6 +823,7 @@ if (esMedico) {
     .en('paciente_admitido', (m) => {
       estado.pacienteEnLlamada = true;
       estado.nombreOtro = m.nombre;
+      estado.sesionPaciente = m.sesion ?? '';
       $('#panel-espera').hidden = true;
       pintarEspera();
       enfocarSiSePerdio($('#titulo-llamada'));

@@ -278,6 +278,34 @@ describe('señales', () => {
     assert.ok(tipos(r2, medico).includes('par_listo'));
   });
 
+  test('la sesión del paciente se mantiene al reconectar y cambia con otra persona del mismo nombre', () => {
+    const { salas } = preparar();
+    const { sala, token, medico } = salaConMedico(salas);
+    const sesionEn = (r, con = medico) => para(r, con).find((m) => m.tipo === 'paciente_admitido')?.sesion;
+
+    const rosa = pacienteEsperando(salas, sala);
+    const sesion = sesionEn(salas.procesar(medico, { tipo: 'admitir', id: rosa.id }));
+    assert.match(sesion, /^[a-f0-9]{24}$/);
+    assert.ok(!sesion.includes(rosa.clave) && !rosa.clave.includes(sesion));
+
+    // Se le cae el internet y vuelve con su clave: la misma sesión.
+    salas.desconectar(rosa.paciente);
+    const vuelve = conexion('Rosa otra vez');
+    assert.equal(sesionEn(salas.procesar(vuelve, { tipo: 'entrar_paciente', sala, nombre: 'Rosa Quimís', clave: rosa.clave })), sesion);
+
+    // El médico recarga su pestaña: la bienvenida trae la misma sesión.
+    const medico2 = conexion('médico otra vez');
+    const [bienvenida] = para(salas.procesar(medico2, { tipo: 'entrar_medico', sala, token }), medico2);
+    assert.equal(bienvenida.paciente.sesion, sesion);
+
+    // Rosa cuelga y entra otra persona con el mismo nombre: otra sesión.
+    salas.procesar(vuelve, { tipo: 'colgar' });
+    const otra = pacienteEsperando(salas, sala);
+    const sesionOtra = sesionEn(salas.procesar(medico2, { tipo: 'admitir', id: otra.id }), medico2);
+    assert.match(sesionOtra, /^[a-f0-9]{24}$/);
+    assert.notEqual(sesionOtra, sesion);
+  });
+
   test('una clave equivocada manda a la sala de espera', () => {
     const { salas, sala, paciente } = enLlamada();
     salas.desconectar(paciente);

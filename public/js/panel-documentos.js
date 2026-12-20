@@ -130,7 +130,8 @@ function tomarFoto(video) {
 /**
  * Conecta el panel con la sala.
  * enviar(objeto) → true si salió por el canal; enVivo() → hay llamada y canal abiertos;
- * nombres() → { medico, paciente }; alAbrirPanel() → abre el panel si está cerrado.
+ * nombres() → { medico, paciente, sesion } (sesion: id del paciente admitido que da el servidor);
+ * panelAbierto() → si el panel está a la vista.
  */
 // Si el navegador bloquea el almacenamiento, solo leer la propiedad ya lanza un error.
 function almacenSeguro(nombre) {
@@ -227,15 +228,20 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     if (!mensaje.reenvio) avisar(`${d.medico} emitió: ${d.titulo}. Lo encuentras en Documentos.`);
   }
 
+  // La copia del médico guarda a qué sesión de paciente se envió; eso no viaja.
+  const sinSesion = ({ sesion, ...documento }) => documento;
+
   /**
    * Al abrirse el canal, el médico manda de nuevo lo emitido (el paciente descarta lo repetido).
-   * Solo lo que es de ese paciente: si después entra otra persona a la sala, no recibe nada ajeno.
+   * Solo a la misma sesión de paciente que dio el servidor, no al mismo nombre: si después
+   * entra otra persona a la sala, aunque escriba el mismo nombre, no recibe nada ajeno.
    */
   function reenviar() {
     if (!esMedico) return;
-    const { paciente } = nombres();
-    for (const documento of documentos) {
-      if (documento.paciente === paciente) enviar({ tipo: 'documento', documento, reenvio: true });
+    const { sesion } = nombres();
+    if (!sesion) return;
+    for (const d of documentos) {
+      if (d.sesion === sesion) enviar({ tipo: 'documento', documento: sinSesion(d), reenvio: true });
     }
   }
 
@@ -313,7 +319,7 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     const clase = form.dataset.clase;
     const datos = Object.fromEntries(new FormData(form));
     if (clase === 'foto') datos.imagen = fotoActual;
-    const { medico, paciente } = nombres();
+    const { medico, paciente, sesion } = nombres();
     const { documento, error } = Docs.crear(clase, datos, { medico, paciente });
     if (error) {
       errorDe(form, error);
@@ -329,7 +335,7 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
       errorDe(form, 'No se pudo enviar: se cortó la conexión con el paciente. Inténtelo cuando vuelva.');
       return;
     }
-    documentos.push(sellado);
+    documentos.push({ ...sellado, sesion });
     if (!Docs.guardarDocumentos(almacen, salaId, documentos)) {
       avisar('Se envió, pero este navegador no permitió guardarlo. Ábralo con «Ver» y guárdelo en PDF.');
     }
