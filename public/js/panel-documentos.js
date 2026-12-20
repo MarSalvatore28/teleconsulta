@@ -273,7 +273,10 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
       avisar('No se pudo tomar la foto: el video del paciente todavía no llega.');
       return false;
     }
-    $('#foto-previa').src = fotoActual;
+    const img = nodo('img', 'foto-previa');
+    img.src = fotoActual;
+    img.alt = 'Foto tomada del video del paciente';
+    $('#foto-previa').replaceChildren(img);
     return true;
   }
 
