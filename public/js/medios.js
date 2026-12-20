@@ -2,6 +2,71 @@
 
 const RESTRICCIONES_VIDEO = { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' };
 const RESTRICCIONES_AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+const CLAVE_PREFERIDOS = 'teleconsulta:dispositivos';
+
+// Cámara, micrófono y parlante que la persona eligió la última vez en este navegador.
+export function leerPreferidos() {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_PREFERIDOS));
+    return guardado && typeof guardado === 'object' ? guardado : {};
+  } catch {
+    return {};
+  }
+}
+
+// Se guarda también el nombre: el navegador puede cambiar los ids (por ejemplo,
+// al borrar las cookies) y con el nombre se vuelve a encontrar el mismo equipo.
+export function guardarPreferido(tipo, id, nombre = '') {
+  try {
+    localStorage.setItem(CLAVE_PREFERIDOS, JSON.stringify({ ...leerPreferidos(), [tipo]: id, [`${tipo}Nombre`]: nombre }));
+  } catch {
+    // sin almacenamiento (modo privado estricto): se elige de nuevo la próxima vez
+  }
+}
+
+// Con un dispositivo elegido se pide ese y no «la cámara frontal»: si no, en
+// el celular no se podría pasar a la cámara trasera.
+// Chrome no respeta deviceId «ideal»: se pide «exact» y, si ese ya no está, se
+// vuelve a pedir sin preferencia.
+function restricciones(tipo, id) {
+  const base = tipo === 'audio' ? RESTRICCIONES_AUDIO : RESTRICCIONES_VIDEO;
+  if (!id) return base;
+  const { facingMode, ...sinFrente } = base;
+  return { ...(tipo === 'audio' ? base : sinFrente), deviceId: { exact: id } };
+}
+
+export const puedeElegirParlante = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+
+// Lista de dispositivos por tipo. Sin permiso, el navegador no da nombres ni ids.
+export async function listarDispositivos() {
+  const lista = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+  const de = (tipo) => lista.filter((d) => d.kind === tipo && d.deviceId);
+  return { video: de('videoinput'), audio: de('audioinput'), parlante: de('audiooutput') };
+}
+
+// Id actual del dispositivo guardado de un tipo, buscándolo por id o por nombre.
+// null si no hay nada guardado o ya no está conectado.
+export async function preferidoVigente(tipo, lista) {
+  const preferidos = leerPreferidos();
+  const id = preferidos[tipo];
+  if (!id) return null;
+  const disponibles = (lista ?? (await listarDispositivos()))[tipo];
+  if (disponibles.some((d) => d.deviceId === id)) return id;
+  const nombre = preferidos[`${tipo}Nombre`];
+  const mismo = nombre ? disponibles.find((d) => d.label === nombre) : null;
+  if (mismo) guardarPreferido(tipo, mismo.deviceId, nombre);
+  return mismo?.deviceId ?? null;
+}
+
+// Abre un dispositivo concreto y devuelve su pista. Lanza ErrorMedios.
+export async function pedirPista(tipo, id) {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ [tipo]: restricciones(tipo, id) });
+    return stream.getTracks()[0];
+  } catch (error) {
+    throw explicar(error);
+  }
+}
 
 export class ErrorMedios extends Error {
   constructor(mensaje, codigo) {
@@ -45,8 +110,27 @@ export async function pedirMedios() {
     );
   }
 
+  // Sin permiso todavía, el navegador no da la lista y se usa lo de siempre.
+  const lista = await listarDispositivos().catch(() => null);
+  const elegidos = lista ? { audio: await preferidoVigente('audio', lista), video: await preferidoVigente('video', lista) } : {};
+  if (elegidos.audio || elegidos.video) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: restricciones('audio', elegidos.audio),
+        video: restricciones('video', elegidos.video)
+      });
+      return { stream, aviso: null };
+    } catch (error) {
+      const explicado = explicar(error);
+      if (explicado.codigo === 'permiso') throw explicado;
+      // Lo elegido ya no está conectado (u otro problema): se sigue con lo de siempre.
+    }
+  }
+
+  const audio = RESTRICCIONES_AUDIO;
+  const video = RESTRICCIONES_VIDEO;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: RESTRICCIONES_AUDIO, video: RESTRICCIONES_VIDEO });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio, video });
     return { stream, aviso: null };
   } catch (error) {
     const explicado = explicar(error);
@@ -54,13 +138,13 @@ export async function pedirMedios() {
 
     // Puede que solo falte uno de los dos: se prueba por separado.
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: RESTRICCIONES_AUDIO });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio });
       return { stream, aviso: 'No encontramos una cámara que funcione. Entrarás solo con audio.' };
     } catch {
       // sigue abajo
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: RESTRICCIONES_VIDEO });
+      const stream = await navigator.mediaDevices.getUserMedia({ video });
       return { stream, aviso: 'No encontramos un micrófono que funcione. El médico no podrá escucharte; puedes usar el chat.' };
     } catch {
       throw explicado;

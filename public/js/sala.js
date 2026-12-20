@@ -4,6 +4,7 @@ import { pedirMedios, medirNivel } from './medios.js';
 import { Llamada } from './llamada.js';
 import * as Notas from './notas.js';
 import { prepararDocumentos, pintarLista, pintarBitacora, imprimir } from './panel-documentos.js';
+import { prepararDispositivos } from './dispositivos.js';
 
 const salaId = location.pathname.split('/').filter(Boolean).pop() ?? '';
 const tokenMedico = new URLSearchParams(location.hash.slice(1)).get('medico');
@@ -190,7 +191,37 @@ async function prepararMedios(alerta) {
   }
   aplicarEstadoMedios();
   mostrarVideoLocal();
+  dispositivos.alListos();
 }
+
+// Cambio de cámara o micrófono desde el diálogo de dispositivos. Se arma un
+// MediaStream nuevo para que los <video> lo vuelvan a tomar.
+async function reemplazarPista(tipo, pista) {
+  const otras = (estado.stream?.getTracks() ?? []).filter((p) => p.kind !== tipo);
+  estado.stream = new MediaStream(pista ? [...otras, pista] : otras);
+  aplicarEstadoMedios();
+  mostrarVideoLocal();
+  if (estado.llamada) {
+    if (tipo === 'audio') await estado.llamada.cambiarAudio(pista);
+    else if (!estado.pistaPantalla) await estado.llamada.cambiarVideo(pista);
+  }
+  if (tipo === 'audio' && !esMedico && document.body.dataset.vista === 'previa') {
+    estado.detenerMedidor();
+    estado.detenerMedidor = medirNivel(estado.stream, $('#medidor-nivel'));
+  }
+}
+
+const dispositivos = prepararDispositivos({
+  stream: () => estado.stream,
+  reemplazar: reemplazarPista,
+  salidas: () => [$('#video-remoto')]
+});
+dispositivos.aplicarParlanteGuardado();
+for (const id of ['#previa-dispositivos', '#espera-dispositivos', '#local-dispositivos']) {
+  $(id).addEventListener('click', () => dispositivos.abrir());
+}
+// El botón vive dentro del video propio, que se arrastra: tocarlo no lo mueve.
+$('#local-dispositivos').addEventListener('pointerdown', (e) => e.stopPropagation());
 
 function mostrarAlerta(alerta, texto) {
   alerta.querySelector('p').textContent = texto;

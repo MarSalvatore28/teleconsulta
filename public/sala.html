@@ -47,6 +47,7 @@
     <symbol id="i-receta" viewBox="0 0 24 24"><rect x="3.5" y="9" width="17" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="M9 8.5l5 7"/></symbol>
     <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
     <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-8h16v8h-3"/><path d="M7 14h10v7H7z"/></symbol>
+    <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
     <symbol id="i-atras" viewBox="0 0 24 24"><path d="M20 12H5M10.5 6.5L5 12l5.5 5.5"/></symbol>
   </svg>
 
@@ -73,6 +74,10 @@
         <button class="control" type="button" id="previa-camara" aria-pressed="true" aria-label="Apagar cámara">
           <svg class="icono" aria-hidden="true"><use href="#i-cam"/></svg>
           <span class="control-texto" data-si="cámara" data-no="cámara apagada" data-sin="sin cámara"></span>
+        </button>
+        <button class="control" type="button" id="previa-dispositivos" aria-haspopup="dialog" aria-label="Elegir cámara, micrófono y parlante">
+          <svg class="icono" aria-hidden="true"><use href="#i-ajustes"/></svg>
+          <span class="control-texto" data-si="ajustes"></span>
         </button>
       </div>
     </div>
@@ -129,7 +134,10 @@
           <li>La llamada empieza sola. No cierres esta página.</li>
         </ol>
       </div>
-      <button class="boton boton-claro" type="button" id="salir-espera">Salir de la sala de espera</button>
+      <div class="espera-acciones">
+        <button class="boton boton-claro" type="button" id="espera-dispositivos" aria-haspopup="dialog"><svg class="icono icono-chico" aria-hidden="true"><use href="#i-ajustes"/></svg>Cambiar cámara o micrófono</button>
+        <button class="boton boton-claro" type="button" id="salir-espera">Salir de la sala de espera</button>
+      </div>
     </div>
     <figure class="espera-video">
       <video id="video-espera" autoplay playsinline muted></video>
@@ -205,6 +213,9 @@
 
         <div class="local" id="local" tabindex="0" role="group" aria-label="Tu video. Usa las flechas para moverlo.">
           <video id="video-local" autoplay playsinline muted></video>
+          <button class="local-ajustes" type="button" id="local-dispositivos" aria-haspopup="dialog" aria-label="Cambiar cámara, micrófono o parlante" title="Cambiar cámara, micrófono o parlante">
+            <svg class="icono icono-chico" aria-hidden="true"><use href="#i-ajustes"/></svg>
+          </button>
           <span class="local-apagado" id="local-apagado" hidden>
             <svg class="icono" aria-hidden="true"><use href="#i-cam-no"/></svg>
             <span class="local-apagado-texto" id="local-apagado-texto">Cámara apagada</span>
@@ -502,6 +513,36 @@
       <div class="dialogo-acciones">
         <button class="boton" value="cancelar" autofocus>No reenviar</button>
         <button class="boton boton-principal" value="reenviar">Reenviar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialogo dialogo-dispositivos" id="dialogo-dispositivos" aria-labelledby="dispositivos-titulo">
+    <form method="dialog">
+      <h2 id="dispositivos-titulo">Cámara, micrófono y parlante</h2>
+      <p>El cambio se aplica al momento y se recuerda en este navegador.</p>
+      <div class="campo">
+        <label for="elegir-camara">cámara</label>
+        <select id="elegir-camara"></select>
+      </div>
+      <div class="campo">
+        <label for="elegir-microfono">micrófono</label>
+        <select id="elegir-microfono"></select>
+        <div class="medidor medidor-dialogo" aria-hidden="true">
+          <div class="medidor-barra"><div class="medidor-nivel" id="dispositivos-nivel"></div></div>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="elegir-parlante">parlante o audífonos</label>
+        <div class="fila-parlante">
+          <select id="elegir-parlante"></select>
+          <button class="boton boton-chico" type="button" id="probar-parlante">Probar sonido</button>
+        </div>
+        <p class="ayuda" id="parlante-sistema" hidden>Este navegador usa el parlante que esté elegido en el equipo.</p>
+      </div>
+      <p class="error-form" id="error-dispositivos" role="alert" hidden></p>
+      <div class="dialogo-acciones">
+        <button class="boton boton-principal" value="listo">Listo</button>
       </div>
     </form>
   </dialog>
