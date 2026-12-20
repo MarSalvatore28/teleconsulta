@@ -14,12 +14,15 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 - Crea la consulta con su nombre y el del paciente, y recibe el enlace para copiarlo o enviarlo por WhatsApp con el mensaje ya escrito.
 - Ve quién está en la sala de espera y lo admite o lo rechaza.
 - Toma notas durante la llamada en una ficha con los datos del paciente (motivo, observaciones, indicaciones). Se guardan solas en su navegador y se descargan en `.txt` al terminar.
-- Al colgar ve un resumen con la duración y las notas.
+- Emite documentos mientras la consulta está en vivo: certificado de reposo o de asistencia, orden de exámenes de laboratorio o de imagen (con sugerencias de un toque), receta e indicaciones, y una foto tomada del video del paciente. Le llegan al paciente al instante, cada uno con un código de verificación.
+- Lleva una bitácora automática con la hora de cada cosa que pasó: quién entró a la sala de espera, a quién admitió, cuándo se conectó o se cortó la llamada, qué documentos emitió y cuándo terminó.
+- Al colgar ve un resumen con la duración, las notas, los documentos emitidos y la bitácora. El `.txt` lleva todo eso.
 
 **Para el paciente**
 - Abre el enlace, ve su cámara y un medidor del micrófono antes de entrar.
 - Escribe su nombre y espera a que lo admitan. La sala de espera le muestra su cámara, cuánto lleva esperando y qué pasa después. Si se le cae el internet durante la llamada, al volver entra directo, sin pasar otra vez por la sala de espera.
-- Al terminar ve con quién fue la consulta, cuánto duró y la fecha.
+- Recibe los documentos que emite el médico, con un aviso. Los abre en un panel, los imprime o los guarda en PDF. Solo puede verlos: no los edita.
+- Al terminar ve con quién fue la consulta, cuánto duró, la fecha y la lista de sus documentos para imprimirlos antes de cerrar la pestaña.
 - Puede usar el celular.
 
 **En la llamada, los dos**
@@ -30,9 +33,16 @@ Sala de videoconsulta entre médico y paciente que funciona en el navegador, sin
 - Si la conexión se cae, se reconecta sola.
 - Si el navegador no tiene permiso para la cámara o no hay dispositivo, la página explica qué hacer.
 
+![Médico emitiendo documentos durante la consulta](docs/capturas/medico-documentos.jpg)
+
 <p>
   <img src="docs/capturas/paciente-sala-de-espera.jpg" width="66%" alt="Paciente en la sala de espera">
   <img src="docs/capturas/paciente-celular.jpg" width="30%" alt="Paciente en la llamada desde el celular">
+</p>
+
+<p>
+  <img src="docs/capturas/paciente-documentos-celular.jpg" width="30%" alt="Paciente con los documentos recibidos en el celular">
+  <img src="docs/capturas/documento-impreso.jpg" width="66%" alt="Orden de exámenes lista para imprimir o guardar en PDF">
 </p>
 
 ## Cómo está hecho
@@ -53,7 +63,21 @@ Algunas decisiones:
 - **Token de médico.** Al crear la consulta, el servidor genera un token aleatorio y guarda solo su hash SHA-256; lo compara en tiempo constante. El token va después del `#` en el enlace del médico, así que el navegador no lo manda en las peticiones HTTP. Con el enlace del paciente nadie puede entrar como médico ni saltarse la sala de espera.
 - **Las notas no salen del navegador.** Se guardan en `localStorage` y se descargan como texto. No viajan por el WebSocket ni por el canal de datos, y la interfaz lo dice al lado del formulario. En un equipo compartido conviene borrarlas al terminar; el resumen tiene un botón para eso.
 - **El servidor solo reenvía.** Las salas viven en memoria y vencen tras 30 minutos sin nadie conectado. Cada sala admite un médico y un paciente. Cada mensaje se valida (tipo, campos, tamaño) y `offer`, `answer` y `candidate` solo pasan entre los dos participantes admitidos. Hay un límite de mensajes por conexión.
+- **Documentos solo con la consulta en vivo.** Los botones para emitir se activan cuando la videollamada está conectada y el canal de datos abierto, no antes ni después. El documento viaja por ese canal directo, nunca por el servidor. El médico lo guarda en `localStorage` junto a sus notas y el paciente en `sessionStorage` de su pestaña. Si el paciente recarga la página, el médico le reenvía lo emitido y el paciente descarta lo repetido.
+- **Código de verificación, no firma.** Cada documento lleva un código corto sacado del SHA-256 de su contenido. El paciente recalcula el código al recibirlo y descarta cualquier documento que no cuadre, que pase los tamaños permitidos o que traiga campos de más. El médico tiene los mismos códigos en su `.txt`, así que se puede comparar una copia impresa con su registro. No es una firma electrónica (para eso hace falta un certificado y un servidor), y el propio documento lo dice.
+- **Todo se pinta como texto.** Lo que llega por el canal de datos se escribe con `textContent`, nunca como HTML, y la foto solo se acepta como `data:image/jpeg`. La política de seguridad de contenido no permite scripts de otro origen.
 - **Lógica separada.** Las reglas de las salas están en [`src/salas.js`](src/salas.js), sin depender de `ws`: reciben un mensaje ya validado y devuelven qué enviar a quién. Por eso se prueban sin levantar el servidor.
+
+### Cómo está pensada la interfaz
+
+La interfaz sigue un método que uso en mis proyectos de salud, y cada proyecto conserva su propia marca:
+
+- Botones en píldora y tarjetas planas con borde, sin fondos de color. El color se reserva para la acción principal y para el estado.
+- El estado se dice con un punto y una palabra («Consulta en vivo», «Sin paciente conectado»), no con etiquetas de colores.
+- El detalle de un documento se abre dentro del mismo panel lateral, sin ventanas encima del video.
+- Al médico se le habla de usted y al paciente de tú, siempre igual en cada pantalla.
+- Solo ocupa espacio lo que pide una acción. Si una lista está vacía, lo dice en una línea y explica qué va a aparecer ahí.
+- Movimiento corto (150 a 300 ms, una sola curva) y nada de movimiento si el sistema pide reducirlo.
 
 ### Cuándo hace falta TURN
 
@@ -84,6 +108,8 @@ public/              páginas, estilos y JavaScript del navegador
   js/llamada.js      RTCPeerConnection con perfect negotiation, estadísticas e ICE restart
   js/sala.js         lógica de la página de la sala
   js/notas.js        notas del médico en localStorage y exportación a .txt
+  js/documentos.js   documentos de la consulta: crear, sellar con código, validar (sin DOM)
+  js/panel-documentos.js  panel de documentos y bitácora, impresión y PDF
 src/salas.js         salas, sala de espera y permisos (sin dependencias)
 src/mensajes.js      validación de los mensajes del WebSocket
 src/limitador.js     límite de mensajes por conexión

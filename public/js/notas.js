@@ -2,6 +2,7 @@
 // envían por el WebSocket ni por el canal de datos.
 
 import { formatoDuracion, formatoFecha, formatoHora } from './util.js';
+import { enTexto } from './documentos.js';
 
 export const CAMPOS = [
   { id: 'motivo', titulo: 'Motivo de consulta' },
@@ -36,7 +37,7 @@ export function hayNotas(notas) {
   return CAMPOS.some(({ id }) => notas[id]?.trim());
 }
 
-export function notasEnTexto({ notas, nombreMedico, nombrePaciente, duracionMs, fecha = new Date() }) {
+export function notasEnTexto({ notas, nombreMedico, nombrePaciente, duracionMs, fecha = new Date(), documentos = [], bitacora = [] }) {
   const lineas = [
     'NOTAS DE LA CONSULTA',
     '',
@@ -48,6 +49,15 @@ export function notasEnTexto({ notas, nombreMedico, nombrePaciente, duracionMs, 
   ];
   for (const { id, titulo } of CAMPOS) {
     lineas.push(titulo.toUpperCase(), (notas[id] ?? '').trim() || '(sin anotar)', '');
+  }
+  lineas.push('DOCUMENTOS EMITIDOS');
+  if (documentos.length) for (const d of documentos) lineas.push(...enTexto(d));
+  else lineas.push('(ninguno)');
+  lineas.push('');
+  if (bitacora.length) {
+    lineas.push('BITÁCORA DE LA CONSULTA');
+    for (const e of bitacora) lineas.push(`${formatoHora(new Date(e.t))}  ${e.texto}`);
+    lineas.push('');
   }
   lineas.push('Generado en el navegador del médico. Este archivo no se guardó en ningún servidor.');
   // Saltos de línea de Windows para que se lea bien en el Bloc de notas.

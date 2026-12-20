@@ -11,7 +11,7 @@ form.addEventListener('submit', async (evento) => {
   const nombrePaciente = $('#nombre-paciente').value.trim();
   $('#nombre-medico').removeAttribute('aria-invalid');
   if (!nombreMedico) {
-    mostrarError('Escribe tu nombre para que el paciente sepa con quién entra.');
+    mostrarError('Escriba su nombre para que el paciente sepa con quién entra.');
     $('#nombre-medico').setAttribute('aria-invalid', 'true');
     $('#nombre-medico').focus();
     return;
@@ -50,5 +50,5 @@ function mostrarCreada({ sala, token, nombreMedico, nombrePaciente }) {
 $('#copiar-enlace').addEventListener('click', async () => {
   const campo = $('#enlace-paciente');
   const ok = await copiar(campo.value, campo);
-  avisar(ok ? 'Enlace copiado.' : 'No se pudo copiar. Selecciona el enlace y cópialo a mano.');
+  avisar(ok ? 'Enlace copiado.' : 'No se pudo copiar. Seleccione el enlace y cópielo a mano.');
 });

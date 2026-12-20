@@ -3,6 +3,7 @@ import { Senal } from './senal.js';
 import { pedirMedios, medirNivel } from './medios.js';
 import { Llamada } from './llamada.js';
 import * as Notas from './notas.js';
+import { prepararDocumentos, pintarLista, pintarBitacora, imprimir } from './panel-documentos.js';
 
 const salaId = location.pathname.split('/').filter(Boolean).pop() ?? '';
 const tokenMedico = new URLSearchParams(location.hash.slice(1)).get('medico');
@@ -33,8 +34,35 @@ const estado = {
   terminado: false,
   detenerMedidor: () => {},
   temporizadorCronometro: null,
-  temporizadorEspera: null
+  temporizadorEspera: null,
+  abrioSala: false,
+  conexionAnterior: 'new',
+  conectoAlgunaVez: false
 };
+
+// Textos que cambian con el rol: «usted» al médico, «tú» al paciente.
+for (const e of document.querySelectorAll('[data-medico][data-paciente]')) e.textContent = esMedico ? e.dataset.medico : e.dataset.paciente;
+if (esMedico) {
+  $('#local').setAttribute('aria-label', 'Su video. Use las flechas para moverlo.');
+  $('label[for="chat-texto"]').textContent = 'Escriba un mensaje';
+  $('#chat-texto').placeholder = 'Escriba un mensaje';
+}
+
+// Hay consulta en vivo cuando la videollamada está conectada y el canal de datos abierto.
+const enVivo = () => Boolean(estado.llamada?.canalAbierto) && document.body.dataset.conexion === 'connected';
+
+const docs = prepararDocumentos({
+  esMedico,
+  salaId,
+  enviar: (m) => Boolean(estado.llamada?.enviarDatos(m)),
+  enVivo,
+  nombres: () => ({
+    medico: estado.nombreMedico,
+    paciente: estado.nombreOtro || estado.nombrePaciente
+  }),
+  panelAbierto: () => !$('#panel-documentos').hidden
+});
+const registrar = docs.registrar;
 
 const senal = new Senal({
   alAbrir: ({ reconexion }) => {
@@ -110,6 +138,10 @@ function mostrarMensaje(titulo, texto, { tipo = 'alerta', volver = false, textoV
     lista.append(fila);
   }
   lista.hidden = datos.length === 0;
+
+  const conDocumentos = !esMedico && docs.documentos.length > 0;
+  $('#mensaje-documentos').hidden = !conDocumentos;
+  if (conDocumentos) pintarLista($('#docs-lista-final'), docs.documentos, { alElegir: imprimir, accion: 'Imprimir o PDF' });
 
   mostrarVista('mensaje');
   $('#titulo-mensaje').focus();
@@ -230,6 +262,7 @@ async function alternarPantalla() {
     $('#control-pantalla').setAttribute('aria-pressed', 'true');
     $('#control-pantalla').setAttribute('aria-label', 'Dejar de compartir pantalla');
     $('#control-pantalla').classList.add('activo');
+    registrar('Empezó a compartir pantalla');
     mostrarVideoLocal();
     aplicarEstadoMedios();
   } catch (error) {
@@ -246,6 +279,7 @@ function detenerPantalla() {
   $('#control-pantalla').setAttribute('aria-pressed', 'false');
   $('#control-pantalla').setAttribute('aria-label', 'Compartir pantalla');
   $('#control-pantalla').classList.remove('activo');
+  if (!estado.terminado) registrar('Dejó de compartir pantalla');
   mostrarVideoLocal();
   aplicarEstadoMedios();
 }
@@ -283,16 +317,22 @@ function iniciarLlamada(educado, nombreOtro) {
         $('#chat-texto').disabled = false;
         $('#chat-enviar').disabled = false;
         aplicarEstadoMedios();
+        docs.reenviar();
+        docs.actualizarVivo();
       },
       alCerrarCanal: () => {
         $('#chat-texto').disabled = true;
         $('#chat-enviar').disabled = true;
+        docs.actualizarVivo();
       },
       alDatos: (d) => alRecibirDatos(d)
     }
   });
   estado.llamada = llamada;
   document.body.dataset.conexion = 'new';
+  estado.conexionAnterior = 'new';
+  estado.conectoAlgunaVez = false;
+  docs.actualizarVivo();
 }
 
 function cerrarLlamada() {
@@ -305,6 +345,7 @@ function cerrarLlamada() {
   $('#chat-enviar').disabled = true;
   document.body.dataset.conexion = 'cerrada';
   mostrarCalidad({ nivel: 'ninguna' });
+  docs.actualizarVivo();
 }
 
 async function reproducirRemoto(video) {
@@ -327,6 +368,8 @@ async function reproducirRemoto(video) {
 
 function alCambiarConexion(conexion) {
   document.body.dataset.conexion = conexion;
+  anotarConexion(conexion);
+  docs.actualizarVivo();
   if (conexion === 'connected') {
     ponerEstadoLlamada('En llamada');
     ocultarAvisoEscenario();
@@ -338,6 +381,21 @@ function alCambiarConexion(conexion) {
     ponerEstadoLlamada('Se cortó la llamada. Reconectando…');
   } else if (conexion === 'connecting') {
     ponerEstadoLlamada('Conectando…');
+  }
+}
+
+// Para la bitácora: solo los cambios que importan, sin repetir.
+function anotarConexion(conexion) {
+  const antes = estado.conexionAnterior;
+  estado.conexionAnterior = conexion;
+  if (conexion === antes) return;
+  if (conexion === 'connected') {
+    registrar(estado.conectoAlgunaVez ? 'Se recuperó la conexión' : `Empezó la videollamada con ${estado.nombreOtro}`);
+    estado.conectoAlgunaVez = true;
+  } else if (conexion === 'disconnected' && antes === 'connected') {
+    registrar('La conexión se puso inestable');
+  } else if (conexion === 'failed') {
+    registrar('Se cortó la llamada');
   }
 }
 
@@ -412,6 +470,8 @@ function alRecibirDatos(datos) {
       insignia.hidden = false;
       avisar(`${estado.nombreOtro}: ${datos.texto.slice(0, 80)}`);
     }
+  } else if (datos.tipo === 'documento') {
+    docs.recibir(datos);
   } else if (datos.tipo === 'estado') {
     $('#remoto-silenciado').hidden = datos.microfono !== false;
     const sinVideo = datos.camara === false;
@@ -449,24 +509,33 @@ $('#chat-form').addEventListener('submit', (e) => {
 
 // ---------------------------------------------------------------- paneles
 
+const PANELES = ['chat', 'notas', 'documentos'];
+
 function abrirPanel(nombre) {
-  for (const otro of ['chat', 'notas']) {
+  for (const otro of PANELES) {
     const abierto = otro === nombre && $(`#panel-${otro}`).hidden;
     $(`#panel-${otro}`).hidden = !abierto;
     $(`#control-${otro}`).setAttribute('aria-expanded', String(abierto));
     $(`#control-${otro}`).classList.toggle('activo', abierto);
   }
-  document.body.classList.toggle('con-panel', !$('#panel-chat').hidden || !$('#panel-notas').hidden);
+  document.body.classList.toggle('con-panel', PANELES.some((p) => !$(`#panel-${p}`).hidden));
   if (nombre === 'chat' && !$('#panel-chat').hidden) {
     $('#chat-insignia').hidden = true;
     $('#chat-insignia').textContent = '0';
     if (!$('#chat-texto').disabled) $('#chat-texto').focus();
   }
   if (nombre === 'notas' && !$('#panel-notas').hidden) $('#nota-motivo').focus();
+  if (nombre === 'documentos') {
+    docs.cerrarDetalle();
+    if (!$('#panel-documentos').hidden) {
+      docs.limpiarInsignia();
+      $('#titulo-documentos').focus();
+    }
+  }
 }
 
 function cerrarPaneles() {
-  for (const nombre of ['chat', 'notas']) {
+  for (const nombre of PANELES) {
     if (!$(`#panel-${nombre}`).hidden) {
       abrirPanel(nombre);
       $(`#control-${nombre}`).focus();
@@ -518,7 +587,9 @@ function descargarNotas() {
     notas: notasActuales(),
     nombreMedico: estado.nombreMedico,
     nombrePaciente,
-    duracionMs: estado.duracionFinal ?? duracionActual()
+    duracionMs: estado.duracionFinal ?? duracionActual(),
+    documentos: docs.documentos,
+    bitacora: docs.bitacora
   });
   Notas.descargarTexto(Notas.nombreArchivo(nombrePaciente), texto);
 }
@@ -540,8 +611,16 @@ function mostrarResumen() {
     dd.classList.toggle('vacio', !notas[id]?.trim());
     lista.append(dt, dd);
   }
+  pintarResumenDocumentos();
   mostrarVista('resumen');
   $('#titulo-resumen').focus();
+}
+
+function pintarResumenDocumentos() {
+  const lista = $('#resumen-documentos');
+  pintarLista(lista, docs.documentos, { alElegir: imprimir, accion: 'Imprimir o PDF' });
+  if (!docs.documentos.length) lista.replaceChildren(Object.assign(document.createElement('li'), { className: 'vacio', textContent: 'Ninguno' }));
+  pintarBitacora($('#resumen-bitacora'), docs.bitacora);
 }
 
 // ---------------------------------------------------------------- sala de espera (médico)
@@ -565,14 +644,18 @@ function pintarEspera() {
     admitir.setAttribute('aria-label', `Admitir a ${persona.nombre}`);
     admitir.disabled = estado.pacienteEnLlamada;
     if (estado.pacienteEnLlamada) admitir.title = 'Ya hay un paciente en la consulta';
-    admitir.addEventListener('click', () => senal.enviar({ tipo: 'admitir', id: persona.id }));
+    admitir.addEventListener('click', () => {
+      if (senal.enviar({ tipo: 'admitir', id: persona.id })) registrar(`Admitió a ${persona.nombre}`);
+    });
 
     const rechazar = document.createElement('button');
     rechazar.type = 'button';
     rechazar.className = 'boton boton-texto boton-chico';
     rechazar.textContent = 'Rechazar';
     rechazar.setAttribute('aria-label', `Rechazar a ${persona.nombre}`);
-    rechazar.addEventListener('click', () => senal.enviar({ tipo: 'rechazar', id: persona.id }));
+    rechazar.addEventListener('click', () => {
+      if (senal.enviar({ tipo: 'rechazar', id: persona.id })) registrar(`Rechazó a ${persona.nombre}`);
+    });
 
     const acciones = document.createElement('div');
     acciones.className = 'acciones-espera';
@@ -623,7 +706,7 @@ function prepararEnlace() {
 
 $('#copiar-sala').addEventListener('click', async () => {
   const ok = await copiar($('#enlace-sala').value, $('#enlace-sala'));
-  avisar(ok ? 'Enlace copiado.' : 'No se pudo copiar. Selecciona el enlace y cópialo a mano.');
+  avisar(ok ? 'Enlace copiado.' : 'No se pudo copiar. Seleccione el enlace y cópielo a mano.');
 });
 
 // ---------------------------------------------------------------- paciente
@@ -719,12 +802,19 @@ if (esMedico) {
       if (!m.paciente) ponerEstadoLlamada('Esperando al paciente');
       $('#panel-espera').hidden = estado.pacienteEnLlamada;
       pintarEspera();
+      if (!estado.abrioSala) {
+        estado.abrioSala = true;
+        registrar(docs.bitacora.length ? 'Volvió a abrir la sala' : 'Abrió la sala');
+      }
     })
     .en('espera', (m) => {
       const antes = new Set(estado.espera.map((p) => p.id));
       estado.espera = m.lista;
       const nuevo = m.lista.find((p) => !antes.has(p.id));
-      if (nuevo) avisar(`${nuevo.nombre} entró a la sala de espera.`);
+      if (nuevo) {
+        avisar(`${nuevo.nombre} entró a la sala de espera.`);
+        registrar(`${nuevo.nombre} entró a la sala de espera`);
+      }
       pintarEspera();
     })
     .en('paciente_admitido', (m) => {
@@ -735,9 +825,11 @@ if (esMedico) {
       enfocarSiSePerdio($('#titulo-llamada'));
     })
     .en('paciente_salio', (m) => {
+      registrar(`${m.nombre} salió de la consulta`);
       pacienteFuera(`${m.nombre} salió de la consulta.`);
     })
     .en('paciente_desconectado', (m) => {
+      registrar(`Se perdió la conexión con ${m.nombre}`);
       pacienteFuera(`Se perdió la conexión con ${m.nombre}. Si vuelve a abrir el enlace, entrará directo.`);
     })
     .en('finalizada', (m) => {
@@ -745,7 +837,8 @@ if (esMedico) {
       estado.duracionFinal = duracionActual();
       terminarTodo();
       if (m.motivo === 'vencida') {
-        mostrarMensaje('La consulta venció', 'La sala estuvo abierta demasiado tiempo y se cerró. Tus notas siguen en este navegador.', {
+        registrar('La sala venció y se cerró');
+        mostrarMensaje('La consulta venció', 'La sala estuvo abierta demasiado tiempo y se cerró. Sus notas y documentos siguen en este navegador.', {
           tipo: 'reloj',
           descargar: true,
           inicio: true
@@ -854,6 +947,7 @@ $('#control-camara').addEventListener('click', alternarCamara);
 $('#control-pantalla').addEventListener('click', alternarPantalla);
 $('#control-chat').addEventListener('click', () => abrirPanel('chat'));
 $('#control-notas').addEventListener('click', () => abrirPanel('notas'));
+$('#control-documentos').addEventListener('click', () => abrirPanel('documentos'));
 $('#descargar-notas-llamada').addEventListener('click', descargarNotas);
 $('#descargar-notas').addEventListener('click', descargarNotas);
 $('#mensaje-descargar').addEventListener('click', descargarNotas);
@@ -862,13 +956,15 @@ $('#reintentar-medios-llamada').addEventListener('click', () => reintentarMedios
 
 $('#borrar-notas').addEventListener('click', () => {
   Notas.borrarNotas(salaId);
+  docs.borrar();
+  pintarResumenDocumentos();
   for (const campo of Object.values(camposNotas)) campo.value = '';
   for (const dd of document.querySelectorAll('#resumen-notas dd')) {
     dd.textContent = 'Borrado';
     dd.classList.add('vacio');
   }
   $('#borrar-notas').disabled = true;
-  $('#borrar-notas').textContent = 'Notas borradas';
+  $('#borrar-notas').textContent = 'Notas y documentos borrados';
 });
 
 $('#control-colgar').addEventListener('click', () => {
@@ -888,6 +984,7 @@ $('#control-colgar').addEventListener('sin-red', () => {
 $('#dialogo-colgar').addEventListener('close', () => {
   if ($('#dialogo-colgar').returnValue !== 'terminar') return;
   estado.duracionFinal = duracionActual();
+  registrar('Terminó la consulta');
   senal.enviar({ tipo: 'colgar' });
   terminarTodo();
   mostrarResumen();

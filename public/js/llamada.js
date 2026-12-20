@@ -130,8 +130,13 @@ export class Llamada {
 
   enviarDatos(objeto) {
     if (!this.canalAbierto) return false;
-    this.#canal.send(JSON.stringify(objeto));
-    return true;
+    try {
+      this.#canal.send(JSON.stringify(objeto));
+      return true;
+    } catch {
+      // mensaje demasiado grande o el canal se cerró en ese instante
+      return false;
+    }
   }
 
   cambiarAudio(pista) {
