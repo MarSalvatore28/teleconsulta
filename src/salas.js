@@ -3,6 +3,7 @@
 // que enviar a quién y qué conexiones hay que cerrar.
 
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { Limitador } from './limitador.js';
 
 // Sin i, l, o, 0 ni 1 para que el código se pueda dictar sin confusiones.
 const ALFABETO = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -17,6 +18,7 @@ export const ERRORES = {
   ya_en_sala: 'Esta conexión ya está dentro de una consulta.',
   paciente_no_encontrado: 'Esa persona ya no está en la sala de espera.',
   servidor_lleno: 'El servidor no admite más consultas por ahora. Intenta más tarde.',
+  demasiadas_salas: 'Se crearon demasiadas consultas desde esta red. Espere unos minutos o termine las que ya no use.',
   sesion_reemplazada: 'Abriste esta consulta en otra pestaña o dispositivo.'
 };
 
@@ -69,12 +71,16 @@ class Efectos {
 export class Salas {
   #salas = new Map();
   #conexiones = new Map();
+  // Ritmo de creación de salas por IP: cubeta que se recarga despacio.
+  #creacionesPorIp = new Map();
 
   constructor({
     inactividadMs = 30 * 60 * 1000,
     duracionMaximaMs = 8 * 60 * 60 * 1000,
     maxSalas = 500,
     maxEspera = 5,
+    maxSalasPorIp = 20,
+    creacionesPorHora = 30,
     reloj = Date.now,
     crearId = generarId,
     crearToken = generarToken
@@ -83,6 +89,8 @@ export class Salas {
     this.duracionMaximaMs = duracionMaximaMs;
     this.maxSalas = maxSalas;
     this.maxEspera = maxEspera;
+    this.maxSalasPorIp = maxSalasPorIp;
+    this.creacionesPorHora = creacionesPorHora;
     this.reloj = reloj;
     this.crearId = crearId;
     this.crearToken = crearToken;
@@ -114,11 +122,13 @@ export class Salas {
     };
   }
 
-  procesar(conexion, mensaje) {
+  // origen.ip es la dirección de quien manda el mensaje (la pone el servidor);
+  // sin ella no se aplican los límites por IP.
+  procesar(conexion, mensaje, origen = {}) {
     const efectos = new Efectos();
     const manejador = this.#manejadores[mensaje.tipo];
     if (!manejador) return efectos.error(conexion, 'no_autorizado');
-    manejador.call(this, conexion, mensaje, efectos);
+    manejador.call(this, conexion, mensaje, efectos, origen);
     return efectos;
   }
 
@@ -161,7 +171,23 @@ export class Salas {
       const muyLarga = ahora - sala.creada >= this.duracionMaximaMs;
       if (inactiva || muyLarga) this.#finalizar(sala, efectos, 'vencida');
     }
+    // Las cubetas llenas ya no limitan nada: se olvidan para no acumular IPs.
+    for (const [ip, limitador] of this.#creacionesPorIp) {
+      if (limitador.lleno()) this.#creacionesPorIp.delete(ip);
+    }
     return efectos;
+  }
+
+  #puedeCrear(ip) {
+    let abiertas = 0;
+    for (const sala of this.#salas.values()) if (sala.ip === ip) abiertas += 1;
+    if (abiertas >= this.maxSalasPorIp) return false;
+    let limitador = this.#creacionesPorIp.get(ip);
+    if (!limitador) {
+      limitador = new Limitador({ capacidad: this.creacionesPorHora, porSegundo: this.creacionesPorHora / 3600, reloj: this.reloj });
+      this.#creacionesPorIp.set(ip, limitador);
+    }
+    return limitador.permitir();
   }
 
   #listaEspera(sala) {
@@ -214,8 +240,9 @@ export class Salas {
   }
 
   #manejadores = {
-    crear(conexion, m, efectos) {
+    crear(conexion, m, efectos, { ip } = {}) {
       if (this.#salas.size >= this.maxSalas) return efectos.error(conexion, 'servidor_lleno');
+      if (ip && !this.#puedeCrear(ip)) return efectos.error(conexion, 'demasiadas_salas');
       let id = this.crearId();
       while (this.#salas.has(id)) id = this.crearId();
       const token = this.crearToken();
@@ -230,7 +257,8 @@ export class Salas {
         medico: null,
         paciente: null,
         claveAdmitida: null,
-        espera: new Map()
+        espera: new Map(),
+        ip: ip ?? null
       });
       efectos.a(conexion, { tipo: 'creada', sala: id, token });
     },

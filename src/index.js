@@ -8,6 +8,9 @@ const { escuchar, cerrar } = crearServidor({
   iceServers: leerIceServers(process.env.ICE_SERVERS, console.warn),
   turn: leerTurn(process.env.TURN_SECRET, process.env.TURN_URLS, console.warn),
   opcionesSalas: { inactividadMs: minutos * 60 * 1000 },
+  // Otros orígenes que pueden abrir el WebSocket, separados por coma (por
+  // ejemplo, el dominio viejo mientras se cambia al nuevo).
+  origenesExtra: (process.env.ORIGENES_PERMITIDOS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   registrar: console.log
 });
 

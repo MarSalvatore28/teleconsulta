@@ -11,6 +11,12 @@ export class Limitador {
     this.ultimo = reloj();
   }
 
+  // Sin gasto reciente: ya recuperó todas sus fichas.
+  lleno() {
+    const transcurrido = Math.max(0, this.reloj() - this.ultimo) / 1000;
+    return this.fichas + transcurrido * this.porSegundo >= this.capacidad;
+  }
+
   permitir() {
     const ahora = this.reloj();
     const transcurrido = Math.max(0, ahora - this.ultimo) / 1000;

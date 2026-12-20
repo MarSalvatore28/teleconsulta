@@ -25,6 +25,30 @@ export function leerIceServers(valor, avisar = () => {}) {
   return ICE_POR_DEFECTO;
 }
 
+// IP de quien se conecta. Detrás de nginx todo llega desde 127.0.0.1 y la IP
+// real viene en X-Real-IP, que nginx escribe siempre (no la deja pasar del
+// cliente). Esa cabecera solo se cree si la conexión viene de la misma máquina.
+export function ipDe(req) {
+  const directa = (req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+  const local = directa === '127.0.0.1' || directa === '::1';
+  const real = req.headers['x-real-ip'];
+  return local && typeof real === 'string' && real ? real.trim() : directa;
+}
+
+// Un navegador siempre manda Origin al abrir un WebSocket. Si viene, tiene que
+// ser esta misma página: así otra web no puede abrir conexiones a nombre de
+// quien la visita. Sin Origin (clientes que no son navegador) se acepta, porque
+// esos clientes pueden poner cualquier Origin de todas formas.
+export function origenPermitido(origen, host, extra = []) {
+  if (!origen) return true;
+  if (extra.includes(origen)) return true;
+  try {
+    return new URL(origen).host === host;
+  } catch {
+    return false;
+  }
+}
+
 function cabecerasSeguras(req, res, next) {
   res.set({
     'X-Content-Type-Options': 'nosniff',
@@ -53,6 +77,8 @@ export function crearServidor({
   limite = { capacidad: 60, porSegundo: 20 },
   intervaloLimpiezaMs = 60 * 1000,
   intervaloLatidoMs = 30 * 1000,
+  maxConexionesPorIp = 40,
+  origenesExtra = [],
   registrar = () => {}
 } = {}) {
   const salas = new Salas(opcionesSalas);
@@ -86,7 +112,20 @@ export function crearServidor({
   });
 
   const server = createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: TAMANO_MAXIMO });
+  const conexionesPorIp = new Map();
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: TAMANO_MAXIMO,
+    verifyClient: ({ origin, req }, aceptar) => {
+      if (!origenPermitido(origin, req.headers.host, origenesExtra)) {
+        registrar(`WebSocket rechazado: origen ${origin} no permitido.`);
+        return aceptar(false, 403, 'Origen no permitido');
+      }
+      if ((conexionesPorIp.get(ipDe(req)) ?? 0) >= maxConexionesPorIp) return aceptar(false, 429, 'Demasiadas conexiones');
+      aceptar(true);
+    }
+  });
 
   function enviar(ws, mensaje) {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(mensaje));
@@ -99,7 +138,9 @@ export function crearServidor({
     }
   }
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    const ip = ipDe(req);
+    conexionesPorIp.set(ip, (conexionesPorIp.get(ip) ?? 0) + 1);
     const limitador = new Limitador(limite);
     let rechazosSeguidos = 0;
     ws.vivo = true;
@@ -127,10 +168,15 @@ export function crearServidor({
         enviar(ws, { tipo: 'error', codigo: 'mensaje_invalido', mensaje: resultado.error });
         return;
       }
-      aplicar(salas.procesar(ws, resultado.mensaje));
+      aplicar(salas.procesar(ws, resultado.mensaje, { ip }));
     });
 
-    ws.on('close', () => aplicar(salas.desconectar(ws)));
+    ws.on('close', () => {
+      const quedan = (conexionesPorIp.get(ip) ?? 1) - 1;
+      if (quedan > 0) conexionesPorIp.set(ip, quedan);
+      else conexionesPorIp.delete(ip);
+      aplicar(salas.desconectar(ws));
+    });
     ws.on('error', () => {});
   });
 

@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { crearServidor, leerIceServers } from '../src/servidor.js';
+import { crearServidor, leerIceServers, ipDe, origenPermitido } from '../src/servidor.js';
 
 let servidor;
 let base;
@@ -212,4 +212,69 @@ test('ICE_SERVERS inválido vuelve al STUN público', () => {
   assert.match(aviso, /ICE_SERVERS/);
   const turn = [{ urls: 'turn:turn.ejemplo.ec:3478', username: 'u', credential: 'c' }];
   assert.deepEqual(leerIceServers(JSON.stringify(turn)), turn);
+});
+
+// Intenta abrir un WebSocket con cabeceras dadas; resuelve 'abierto' o el código HTTP del rechazo.
+function intentar(opciones) {
+  return new Promise((resolver) => {
+    const ws = new WebSocket(`ws://${base}/ws`, opciones);
+    ws.once('open', () => {
+      resolver({ estado: 'abierto', ws });
+    });
+    ws.once('unexpected-response', (req, res) => resolver({ estado: res.statusCode }));
+    ws.once('error', () => {});
+  });
+}
+
+test('el WebSocket solo acepta el origen de la propia página', async () => {
+  const propio = await intentar({ origin: `http://${base}` });
+  assert.equal(propio.estado, 'abierto');
+  propio.ws.close();
+  assert.equal((await intentar({ origin: 'https://otra-pagina.example' })).estado, 403);
+  assert.equal((await intentar({ origin: 'no es una url' })).estado, 403);
+  // Sin Origin (no es un navegador) se acepta.
+  const sinOrigen = await intentar({});
+  assert.equal(sinOrigen.estado, 'abierto');
+  sinOrigen.ws.close();
+});
+
+test('origenPermitido acepta orígenes extra configurados', () => {
+  assert.equal(origenPermitido('https://consulta.ejemplo.ec', 'consulta.ejemplo.ec'), true);
+  assert.equal(origenPermitido('https://viejo.ejemplo.ec', 'consulta.ejemplo.ec'), false);
+  assert.equal(origenPermitido('https://viejo.ejemplo.ec', 'consulta.ejemplo.ec', ['https://viejo.ejemplo.ec']), true);
+});
+
+test('ipDe solo cree X-Real-IP si la conexión viene de la misma máquina', () => {
+  const req = (remoteAddress, real) => ({ socket: { remoteAddress }, headers: real ? { 'x-real-ip': real } : {} });
+  assert.equal(ipDe(req('127.0.0.1', '200.1.1.1')), '200.1.1.1');
+  assert.equal(ipDe(req('::ffff:127.0.0.1', '200.1.1.1')), '200.1.1.1');
+  assert.equal(ipDe(req('190.2.2.2', '200.1.1.1')), '190.2.2.2');
+  assert.equal(ipDe(req('::ffff:190.2.2.2')), '190.2.2.2');
+});
+
+test('limita las conexiones simultáneas por IP', async () => {
+  const chico = crearServidor({ maxConexionesPorIp: 2 });
+  const puerto = await chico.escuchar(0, '127.0.0.1');
+  const abrir = (ip) =>
+    new Promise((resolver) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${puerto}/ws`, { headers: { 'x-real-ip': ip } });
+      ws.once('open', () => resolver({ estado: 'abierto', ws }));
+      ws.once('unexpected-response', (req, res) => resolver({ estado: res.statusCode }));
+      ws.once('error', () => {});
+    });
+  const a = await abrir('200.1.1.1');
+  const b = await abrir('200.1.1.1');
+  assert.equal((await abrir('200.1.1.1')).estado, 429);
+  const otra = await abrir('190.2.2.2');
+  assert.equal(otra.estado, 'abierto');
+  // Al cerrar una, vuelve a haber lugar.
+  await new Promise((r) => {
+    a.ws.once('close', r);
+    a.ws.close();
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  const c = await abrir('200.1.1.1');
+  assert.equal(c.estado, 'abierto');
+  for (const x of [b, otra, c]) x.ws.close();
+  await chico.cerrar();
 });

@@ -401,3 +401,39 @@ describe('vencimiento', () => {
     assert.ok(r.cerrar.includes(medico));
   });
 });
+
+describe('límites por IP al crear salas', () => {
+  const crear = (salas, ip) => {
+    const c = conexion('inicio');
+    return para(salas.procesar(c, { tipo: 'crear', nombreMedico: 'Dr. Prueba' }, { ip }), c)[0];
+  };
+
+  test('no deja tener más salas abiertas que el máximo por IP', () => {
+    const { salas } = preparar({ maxSalasPorIp: 2 });
+    assert.equal(crear(salas, '200.1.1.1').tipo, 'creada');
+    assert.equal(crear(salas, '200.1.1.1').tipo, 'creada');
+    const tercera = crear(salas, '200.1.1.1');
+    assert.equal(tercera.codigo, 'demasiadas_salas');
+    // Otra red no se ve afectada.
+    assert.equal(crear(salas, '190.2.2.2').tipo, 'creada');
+  });
+
+  test('limita el ritmo de creación y se recupera con el tiempo', () => {
+    const { salas, avanzar } = preparar({ creacionesPorHora: 3, inactividadMs: 1000 });
+    for (let i = 0; i < 3; i++) assert.equal(crear(salas, '200.1.1.1').tipo, 'creada');
+    assert.equal(crear(salas, '200.1.1.1').codigo, 'demasiadas_salas');
+    // Las salas vencen solas, pero el ritmo sigue contando hasta recargar.
+    avanzar(2000);
+    salas.limpiar();
+    assert.equal(salas.totalSalas, 0);
+    assert.equal(crear(salas, '200.1.1.1').codigo, 'demasiadas_salas');
+    avanzar(20 * 60 * 1000);
+    assert.equal(crear(salas, '200.1.1.1').tipo, 'creada');
+  });
+
+  test('sin IP (pruebas, uso interno) no se limita', () => {
+    const { salas } = preparar({ maxSalasPorIp: 1 });
+    assert.equal(crear(salas, undefined).tipo, 'creada');
+    assert.equal(crear(salas, undefined).tipo, 'creada');
+  });
+});
