@@ -186,11 +186,16 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     }
   }
 
-  // Documentos emitidos a otra sesión de paciente: no se reenvían solos.
+  // Documentos que no le llegaron a esta conexión. Solo los emitidos a nombre
+  // del paciente conectado: lo emitido a otra persona nunca se ofrece.
   const pendientes = () => {
-    const { sesion } = nombres();
-    return sesion ? documentos.filter((d) => d.sesion !== sesion) : [];
+    const { sesion, paciente } = nombres();
+    if (!sesion || !paciente) return [];
+    return documentos.filter((d) => d.sesion !== sesion && d.paciente === paciente);
   };
+
+  // Lo que el médico vio en el diálogo; al confirmar se compara con la conexión de ese momento.
+  let reenvioPropuesto = null;
 
   function pintarReenvio() {
     const n = pendientes().length;
@@ -406,18 +411,31 @@ export function prepararDocumentos({ esMedico, salaId, enviar, enVivo, nombres, 
     $('#foto-otra').addEventListener('click', prepararFoto);
 
     $('#reenviar-docs').addEventListener('click', () => {
-      const n = pendientes().length;
-      if (!n) return;
-      const { paciente } = nombres();
+      const lista = pendientes();
+      if (!lista.length) return;
+      const { paciente, sesion } = nombres();
+      reenvioPropuesto = { sesion, paciente, ids: new Set(lista.map((d) => d.id)) };
+      const n = lista.length;
       $('#reenviar-texto').textContent =
-        `Se le ${n === 1 ? 'enviará' : 'enviarán'} a ${paciente || 'la persona conectada'} ${plural(n, 'documento emitido', 'documentos emitidos')} antes en esta consulta. ` +
+        `Se le ${n === 1 ? 'enviará' : 'enviarán'} a ${paciente} ${plural(n, 'documento emitido', 'documentos emitidos')} a su nombre antes en esta consulta. ` +
         'Hágalo solo si es la misma persona y entró desde otro equipo o navegador.';
+      $('#reenviar-lista').replaceChildren(
+        ...lista.map((d) => nodo('li', '', `${d.titulo} · ${formatoHora(new Date(d.emitido))} · código ${d.codigo}`))
+      );
       $('#dialogo-reenviar').showModal();
     });
     $('#dialogo-reenviar').addEventListener('close', () => {
-      if ($('#dialogo-reenviar').returnValue !== 'reenviar') return;
-      const lista = pendientes();
+      const propuesto = reenvioPropuesto;
+      reenvioPropuesto = null;
+      if ($('#dialogo-reenviar').returnValue !== 'reenviar' || !propuesto) return;
       const { paciente, sesion } = nombres();
+      // Si mientras el diálogo estaba abierto se conectó otra persona, no se envía nada.
+      if (sesion !== propuesto.sesion || paciente !== propuesto.paciente) {
+        avisar('No se reenvió: cambió la persona conectada. Revise quién está en la consulta.');
+        pintarReenvio();
+        return;
+      }
+      const lista = pendientes().filter((d) => propuesto.ids.has(d.id));
       if (!lista.length || !enVivo()) {
         avisar('No se reenvió: la consulta no está en vivo.');
         return;

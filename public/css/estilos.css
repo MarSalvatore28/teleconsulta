@@ -2821,6 +2821,13 @@ div.docs-vacio strong {
   margin: 12px 0 0;
 }
 
+.reenviar-lista {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  font-size: var(--t4);
+  color: var(--tinta-2);
+}
+
 .docs-acciones .ayuda {
   margin: 16px 0 10px;
 }
