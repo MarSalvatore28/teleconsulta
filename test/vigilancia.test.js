@@ -151,3 +151,49 @@ test('vigilancia: duraciones y horas legibles', () => {
   assert.equal(duracion(130 * 60_000), '2 h 10 min');
   assert.equal(horaEcuador(new Date('2026-12-20T20:05:00Z')), '20 dic 2026, 3:05 p. m.');
 });
+
+test('vigilancia: avisa cuando suben los errores de los navegadores y cierra cuando bajan', async () => {
+  const gh = githubFalso();
+  const enLinea = (salud) => ({ caida: false, intentos: 1, ms: 50, salud: { estado: 'ok', segundosActivo: 90_000, ...salud } });
+
+  // Por debajo del umbral no pasa nada.
+  assert.deepEqual(await avisar({ resultado: enLinea({ erroresUltimaHora: 9, equiposConErroresUltimaHora: 3 }), certificado: null, gh, base: BASE, dueno: 'dueno' }), []);
+
+  await avisar({ resultado: enLinea({ erroresUltimaHora: 12, equiposConErroresUltimaHora: 4 }), certificado: null, gh, base: BASE, dueno: 'dueno', enlace: 'https://github.com/x/runs/2' });
+  const [issue] = gh.issues;
+  assert.equal(issue.title, 'Subieron los errores en los navegadores');
+  assert.deepEqual(issue.labels, ['errores']);
+  assert.match(issue.body, /^@dueno en la última hora los navegadores reportaron \*\*12 errores de JavaScript\*\*, desde \*\*4 equipos\*\* distintos\./);
+  assert.match(issue.body, /grep "Error en el navegador"/);
+  assert.match(issue.body, /se cierra solo cuando bajan a menos de 5 en una hora/);
+
+  // Entre 5 y el umbral sigue abierto: no abre y cierra en el borde.
+  const sigue = await avisar({ resultado: enLinea({ erroresUltimaHora: 7, equiposConErroresUltimaHora: 2 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(gh.issues.length, 1);
+  assert.equal(issue.state, 'open');
+  assert.match(sigue[0], /siguen los errores \(7/);
+
+  await avisar({ resultado: enLinea({ erroresUltimaHora: 2, equiposConErroresUltimaHora: 1 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(issue.state, 'closed');
+  assert.match(issue.comentarios[0], /^Los errores bajaron: 2 en la última hora/);
+  assert.doesNotMatch(issue.comentarios[0], /arrancó/);
+});
+
+test('vigilancia: errores de un solo equipo, umbral propio y arranque reciente', async () => {
+  const gh = githubFalso();
+  await avisar({ resultado: { caida: false, salud: { erroresUltimaHora: 3, equiposConErroresUltimaHora: 1, segundosActivo: 99_999 } }, certificado: null, gh, base: BASE, dueno: 'dueno', umbralErrores: 3 });
+  assert.match(gh.issues[0].body, /todos desde \*\*un solo equipo\*\*/);
+  assert.match(gh.issues[0].body, /a partir de:\*\* 3 errores/);
+
+  await avisar({ resultado: { caida: false, salud: { erroresUltimaHora: 0, equiposConErroresUltimaHora: 0, segundosActivo: 600 } }, certificado: null, gh, base: BASE, dueno: 'dueno', umbralErrores: 3 });
+  assert.equal(gh.issues[0].state, 'closed');
+  assert.match(gh.issues[0].comentarios[0], /El servidor arrancó hace 10 minutos, así que la cuenta empezó de nuevo/);
+});
+
+test('vigilancia: con la demo caída o un /salud viejo no mira los errores', async () => {
+  const gh = githubFalso([{ number: 3, labels: ['errores'], created_at: '2026-12-20T08:00:00Z' }]);
+  await avisar({ resultado: { caida: true, intentos: 3, pausaMs: 20_000, motivo: 'x' }, certificado: null, gh, base: BASE, dueno: 'dueno' });
+  await avisar({ resultado: { caida: false, salud: { estado: 'ok', erroresNavegador: 50 } }, certificado: null, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(gh.issues.find((i) => i.number === 3).state, 'open', 'sin datos no se cierra ni se abre otro');
+  assert.equal(gh.issues.filter((i) => i.labels.includes('errores')).length, 1);
+});

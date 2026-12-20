@@ -1,8 +1,9 @@
 // Vigila la demo desde fuera del servidor: lo corre GitHub Actions cada 5 minutos
 // (.github/workflows/vigilancia.yml). Si la demo no responde abre un issue que
 // menciona al dueño del repositorio, y GitHub le avisa por correo; cuando vuelve
-// a responder comenta cuánto duró la caída y lo cierra. Lo mismo con el
-// certificado HTTPS cuando le quedan pocos días.
+// a responder comenta cuánto duró la caída y lo cierra. Lo mismo cuando suben
+// los errores de JavaScript en los navegadores y cuando al certificado HTTPS le
+// quedan pocos días.
 import tls from 'node:tls';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +13,9 @@ const DIA = 86_400_000;
 export const DIAS_AVISO_CERTIFICADO = 14;
 export const ETIQUETA_CAIDA = 'caida';
 export const ETIQUETA_CERTIFICADO = 'certificado';
+export const ETIQUETA_ERRORES = 'errores';
+// Errores de JavaScript en una hora a partir de los que se avisa; lo normal es 0.
+export const UMBRAL_ERRORES = 10;
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const minuscula = (t) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -147,11 +151,28 @@ function textoCaida({ resultado, base, dueno, ahora, simulacro, enlace }) {
   ].join('\n');
 }
 
+function textoErrores({ n, equipos, umbral, cierre, dueno, ahora, enlace }) {
+  const deEquipos = equipos === 1 ? 'todos desde **un solo equipo**' : `desde **${equipos} equipos** distintos`;
+  return [
+    `@${dueno} en la última hora los navegadores reportaron **${n} errores de JavaScript**, ${deEquipos}. Lo normal es 0.`,
+    '',
+    `- **Desde:** ${horaEcuador(ahora)} (hora de Ecuador)`,
+    `- **Se avisa a partir de:** ${umbral} errores en una hora`,
+    '',
+    '**Qué revisar**',
+    '1. Cuáles son: en el servidor, `pm2 logs teleconsulta --lines 500 --nostream | grep "Error en el navegador"`. Cada línea trae la página, el mensaje, el archivo con la línea y el navegador.',
+    '2. Si empezó justo después de publicar: `./revertir.sh teleconsulta` en `/opt/autoalojado` vuelve a la versión anterior.',
+    '3. Si todos vienen de un solo equipo, puede ser una extensión de ese navegador o alguien mandando errores a propósito (el servidor acepta como mucho 10 por minuto de cada equipo).',
+    '',
+    `Este issue se cierra solo cuando bajan a menos de ${cierre} en una hora.${enlace ? ` [Revisión que lo detectó](${enlace})` : ''}`
+  ].join('\n');
+}
+
 /**
  * Abre, comenta o cierra issues según el resultado. Devuelve lo que hizo,
  * para el resumen de la ejecución y las pruebas.
  */
-export async function avisar({ resultado, certificado, gh, base, dueno, ahora = new Date(), simulacro = false, enlace = '' }) {
+export async function avisar({ resultado, certificado, gh, base, dueno, ahora = new Date(), simulacro = false, enlace = '', umbralErrores = UMBRAL_ERRORES }) {
   const hecho = [];
 
   const caida = await gh.abierto(ETIQUETA_CAIDA);
@@ -191,6 +212,31 @@ export async function avisar({ resultado, certificado, gh, base, dueno, ahora = 
     }
   }
 
+  // Errores de los navegadores: solo con la demo en línea y un /salud que los cuente.
+  const salud = resultado.caida ? null : resultado.salud;
+  if (Number.isFinite(salud?.erroresUltimaHora)) {
+    const aviso = await gh.abierto(ETIQUETA_ERRORES);
+    const n = salud.erroresUltimaHora;
+    const equipos = salud.equiposConErroresUltimaHora ?? 0;
+    // Se cierra recién al bajar a menos de la mitad, para no abrir y cerrar en el borde.
+    const cierre = Math.ceil(umbralErrores / 2);
+    if (n >= umbralErrores && !aviso) {
+      const titulo = 'Subieron los errores en los navegadores';
+      const nuevo = await gh.crear(titulo, textoErrores({ n, equipos, umbral: umbralErrores, cierre, dueno, ahora, enlace }), ETIQUETA_ERRORES);
+      hecho.push(`abrió el issue #${nuevo.number}: ${titulo} (${n} en la última hora)`);
+    } else if (aviso && n < cierre) {
+      const reinicio = salud.segundosActivo < 3600
+        ? ` El servidor arrancó hace ${duracion(salud.segundosActivo * 1000).replace(/^unos |^alrededor de /, '')}, así que la cuenta empezó de nuevo con ese arranque.`
+        : '';
+      await gh.comentar(aviso.number,
+        `Los errores bajaron: ${n} en la última hora (${horaEcuador(ahora)}, hora de Ecuador).${reinicio}`);
+      await gh.cerrar(aviso.number);
+      hecho.push(`cerró el issue #${aviso.number}: bajaron los errores`);
+    } else if (aviso) {
+      hecho.push(`siguen los errores (${n} en la última hora); el issue #${aviso.number} ya está abierto`);
+    }
+  }
+
   return hecho;
 }
 
@@ -209,11 +255,16 @@ async function principal() {
     ? { caida: true, intentos: 1, motivo: 'Simulacro: no se revisó la demo' }
     : await vigilar(base);
   const certificado = simulacro ? null : await diasCertificado(new URL(base).hostname);
-  const hecho = await avisar({ resultado, certificado, gh: clienteGitHub({ repo, token }), base, dueno, simulacro, enlace });
+  const umbral = Number.parseInt(process.env.UMBRAL_ERRORES, 10);
+  const umbralErrores = umbral > 0 ? umbral : UMBRAL_ERRORES;
+  const hecho = await avisar({ resultado, certificado, gh: clienteGitHub({ repo, token }), base, dueno, simulacro, enlace, umbralErrores });
 
   const lineas = [
     resultado.caida ? `Caída: ${resultado.motivo}` : `En línea: /salud respondió en ${resultado.ms} ms (intento ${resultado.intentos})`,
     certificado ? `Certificado: vence en ${certificado.dias} días` : 'Certificado: no se revisó',
+    Number.isFinite(resultado.salud?.erroresUltimaHora)
+      ? `Errores en los navegadores: ${resultado.salud.erroresUltimaHora} en la última hora (se avisa desde ${umbralErrores})`
+      : 'Errores en los navegadores: no se revisaron',
     ...hecho
   ];
   console.log(lineas.join('\n'));

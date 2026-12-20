@@ -8,6 +8,7 @@ import { validarMensaje, TAMANO_MAXIMO } from './mensajes.js';
 import { Limitador } from './limitador.js';
 import { credencialesTurn } from './turn.js';
 import { crearRespaldo } from './respaldo.js';
+import { VentanaErrores } from './ventana-errores.js';
 
 const CARPETA_PUBLICA = fileURLToPath(new URL('../public/', import.meta.url));
 const ICE_POR_DEFECTO = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -93,7 +94,7 @@ export function crearServidor({
   const respaldo = archivoSalas ? crearRespaldo({ archivo: archivoSalas, salas, registrar }) : null;
   respaldo?.cargar();
   const inicio = Date.now();
-  const errores = { total: 0, porIp: new Map() };
+  const errores = { total: 0, porIp: new Map(), ultimaHora: new VentanaErrores() };
   const app = express();
   app.disable('x-powered-by');
   app.use(cabecerasSeguras);
@@ -104,12 +105,15 @@ export function crearServidor({
   });
 
   app.get('/salud', (req, res) => {
+    const ultimaHora = errores.ultimaHora.resumen();
     res.set('Cache-Control', 'no-store').json({
       estado: 'ok',
       salas: salas.totalSalas,
       conexiones: wss.clients.size,
       segundosActivo: Math.round((Date.now() - inicio) / 1000),
-      erroresNavegador: errores.total
+      erroresNavegador: errores.total,
+      erroresUltimaHora: ultimaHora.errores,
+      equiposConErroresUltimaHora: ultimaHora.equipos
     });
   });
 
@@ -129,6 +133,7 @@ export function crearServidor({
     // Sin caracteres de control (saltos, ESC de colores, separadores Unicode): una línea por error.
     const corto = (v, n) => String(v ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').slice(0, n);
     errores.total += 1;
+    errores.ultimaHora.anotar(ip);
     registrar(
       `Error en el navegador · ${corto(b.pagina, 40)} · ${corto(b.mensaje, 300)} · ${corto(b.fuente, 80)}:${Number(b.linea) || 0}:${Number(b.columna) || 0} · ${corto(b.navegador, 120)}`
     );

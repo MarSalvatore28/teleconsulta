@@ -378,7 +378,11 @@ test('recibe errores del navegador, en una línea y con límite', async () => {
   let limitado = false;
   for (let i = 0; i < 15; i++) if ((await mandar({ mensaje: 'x' })).status === 429) limitado = true;
   assert.ok(limitado, 'a partir de 10 seguidos responde 429');
-  assert.equal((await (await fetch(`http://127.0.0.1:${puerto}/salud`)).json()).erroresNavegador, 10);
+  const salud = await (await fetch(`http://127.0.0.1:${puerto}/salud`)).json();
+  assert.equal(salud.erroresNavegador, 10);
+  assert.equal(salud.erroresUltimaHora, 10, 'la ventana de la última hora cuenta los mismos');
+  assert.equal(salud.equiposConErroresUltimaHora, 1, 'todos vienen del mismo equipo');
+  assert.equal(JSON.stringify(salud).includes('127.0.0.1'), false, '/salud no muestra IP');
   const grande = await mandar({ mensaje: 'x'.repeat(10000) });
   assert.ok(grande.status === 413 || grande.status === 429);
   await s.cerrar();

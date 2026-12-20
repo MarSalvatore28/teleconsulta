@@ -3,6 +3,7 @@ name: Vigilancia
 # Revisa la demo desde fuera del VPS cada 5 minutos (GitHub puede atrasar unos
 # minutos las ejecuciones programadas). Si no responde, abre un issue que menciona
 # al dueño del repositorio y GitHub le avisa por correo; al volver, lo cierra.
+# También avisa si suben los errores de JavaScript de los navegadores.
 # «Run workflow» con «simulacro» abre un aviso de prueba sin tocar la demo.
 on:
   schedule:
@@ -35,4 +36,5 @@ jobs:
         env:
           URL_VIGILADA: ${{ vars.URL_VIGILADA || 'https://68-211-145-136.sslip.io' }}
           SIMULACRO: ${{ inputs.simulacro || 'false' }}
+          UMBRAL_ERRORES: ${{ vars.UMBRAL_ERRORES }}
           GITHUB_TOKEN: ${{ github.token }}
