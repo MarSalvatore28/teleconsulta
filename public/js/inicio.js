@@ -1,4 +1,5 @@
 import './errores.js';
+import { ofrecerInstalacion } from './app.js';
 import { $, copiar, avisar, enlaceWhatsApp } from './util.js';
 import { pedirUnaVez } from './senal.js';
 import * as Historial from './historial.js';
@@ -284,3 +285,9 @@ $('#archivo-respaldo').addEventListener('change', async (e) => {
 });
 
 pintarHistorial();
+
+ofrecerInstalacion({
+  contenedor: $('#instalar-app'),
+  boton: $('#instalar-boton'),
+  alInstalar: () => avisar('Teleconsulta quedó instalada. Ábrala desde el escritorio o la pantalla de inicio.')
+});

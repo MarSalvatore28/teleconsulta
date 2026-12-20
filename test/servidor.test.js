@@ -102,6 +102,26 @@ test('sirve la imagen para la vista previa en redes', async () => {
   assert.match(portada, /<meta property="og:image" content="https:\/\/[^"]+\/og\.png">/);
 });
 
+test('es instalable: manifiesto, íconos y service worker sin caché vieja', async () => {
+  const m = await fetch(`http://${base}/manifest.webmanifest`);
+  assert.equal(m.status, 200);
+  assert.match(m.headers.get('content-type'), /application\/manifest\+json/);
+  const manifiesto = await m.json();
+  assert.equal(manifiesto.display, 'standalone');
+  for (const icono of manifiesto.icons) {
+    const r = await fetch(`http://${base}${icono.src}`);
+    assert.equal(r.status, 200, icono.src);
+  }
+  assert.ok(manifiesto.icons.some((i) => i.purpose === 'maskable' && i.sizes === '512x512'));
+  const sw = await fetch(`http://${base}/sw.js`);
+  assert.equal(sw.status, 200);
+  assert.equal(sw.headers.get('cache-control'), 'no-cache');
+  assert.match(sw.headers.get('content-type'), /javascript/);
+  const portada = await (await fetch(`http://${base}/`)).text();
+  assert.match(portada, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  assert.equal((await fetch(`http://${base}/sin-conexion`)).status, 200);
+});
+
 test('flujo completo: crear, esperar, admitir, reenviar señales, intruso y salida', async () => {
   // El médico crea la consulta desde la página de inicio.
   const inicio = await conectar();

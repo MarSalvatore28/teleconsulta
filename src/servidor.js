@@ -135,6 +135,11 @@ export function crearServidor({
     res.status(204).end();
   });
 
+  // El service worker se revisa en cada visita para que una versión nueva entre enseguida.
+  app.get('/sw.js', (req, res) => {
+    res.set('Cache-Control', 'no-cache').sendFile('sw.js', { root: CARPETA_PUBLICA });
+  });
+
   app.get('/c/:sala', (req, res) => {
     res.sendFile('sala.html', { root: CARPETA_PUBLICA });
   });

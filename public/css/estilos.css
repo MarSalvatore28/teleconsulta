@@ -715,9 +715,36 @@ body[data-vista="llamada"]:has(#panel-espera:not([hidden]):not(.flotante)) .avis
   transform: translateX(-4px);
 }
 
-.restaurar-suelto {
-  margin: 8px 0 0;
+/* Página sin conexión: ícono, título, una frase y reintentar. */
+.sin-conexion {
+  text-align: center;
+  padding-top: 48px;
+}
+
+.sin-conexion-icono {
+  width: 48px;
+  height: 48px;
+  fill: none;
+  stroke: var(--tinta-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Acciones terciarias sueltas bajo un formulario, juntas en un bloque. */
+.enlaces-sueltos {
+  display: grid;
+  justify-items: start;
+  gap: 0;
   font-size: var(--t4);
+}
+
+.enlaces-sueltos p {
+  margin: 0;
+}
+
+.enlaces-sueltos:not(:has(> p:not([hidden]))) {
+  display: none;
 }
 
 .boton-texto-peligro {
