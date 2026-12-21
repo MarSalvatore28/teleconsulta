@@ -4,7 +4,7 @@ import { MetricasLlamada, MINIMO_SIN_CONECTAR_MS } from '../public/js/metricas.j
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const ID2 = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
-import { validarResumen, lineaRegistro, VentanaLlamadas } from '../src/metricas-llamadas.js';
+import { validarResumen, lineaRegistro, VentanaLlamadas, crearPermisos, LLAMADAS_POR_PERMISO } from '../src/metricas-llamadas.js';
 
 function reloj() {
   let t = 1_000_000;
@@ -140,12 +140,39 @@ test('métricas en el servidor: suma las últimas 24 horas', () => {
 test('métricas en el servidor: el resumen de la misma llamada reemplaza al anterior', () => {
   const v = new VentanaLlamadas();
   const parcial = validarResumen({ id: ID, final: false, conecto: true, segundosParaConectar: 2, segundosConectado: 30, ruta: 'directa' });
-  assert.equal(v.anotar(parcial), true, 'el primero es nuevo');
-  assert.equal(v.anotar({ ...parcial, segundosConectado: 60 }), false, 'el siguiente reemplaza');
-  assert.equal(v.anotar({ ...parcial, final: true, segundosConectado: 75, cortes: 1, recuperadas: 1 }), false);
+  assert.equal(v.anotar(parcial), 'nuevo', 'el primero es nuevo');
+  assert.equal(v.anotar({ ...parcial, segundosConectado: 60 }), 'reemplazo', 'el siguiente reemplaza');
+  assert.equal(v.anotar({ ...parcial, final: true, segundosConectado: 75, cortes: 1, recuperadas: 1 }), 'reemplazo');
   v.anotar(validarResumen({ id: ID2, conecto: false, segundosIntentando: 30 }));
   const r = v.resumen();
   assert.equal(r.total, 2, 'la misma llamada cuenta una vez');
   assert.equal(r.cortes, 1, 'con los datos del último resumen');
   assert.equal(r.minutosConectados, 1);
+});
+
+test('permisos de métricas: firmados, con vencimiento y sin la sala', () => {
+  let ahora = 1_000_000_000;
+  const permisos = crearPermisos({ secreto: 'uno', ahora: () => ahora });
+  const p = permisos.emitir();
+  const id = permisos.verificar(p);
+  assert.ok(id, 'el recién emitido vale');
+  assert.equal(permisos.verificar(permisos.emitir()) === id, false, 'cada permiso es distinto');
+  const [vence, nonce, firma] = p.split('.');
+  assert.equal(permisos.verificar(`${Number(vence) + 999}.${nonce}.${firma}`), null, 'no se puede alargar');
+  assert.equal(permisos.verificar(`${vence}.otro.${firma}`), null, 'no se puede cambiar');
+  assert.equal(crearPermisos({ secreto: 'dos' }).verificar(p), null, 'otro secreto no lo acepta');
+  for (const malo of [undefined, null, 5, '', 'a.b', 'x'.repeat(200), `${vence}.${nonce}.${firma}.extra`]) assert.equal(permisos.verificar(malo), null);
+  ahora += 25 * 3_600_000;
+  assert.equal(permisos.verificar(p), null, 'a las 24 horas vence');
+});
+
+test('permisos de métricas: cada uno cuenta pocas llamadas y no pisa las de otro', () => {
+  const v = new VentanaLlamadas();
+  const llamada = (i) => validarResumen({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, conecto: false, segundosIntentando: 20 });
+  for (let i = 0; i < LLAMADAS_POR_PERMISO; i++) assert.equal(v.anotar(llamada(i), 'p1'), 'nuevo');
+  assert.equal(v.anotar(llamada(999), 'p1'), 'lleno', 'pasado el máximo ya no cuenta más');
+  assert.equal(v.anotar(llamada(0), 'p1'), 'reemplazo', 'pero sí actualiza las suyas');
+  assert.equal(v.anotar(llamada(0), 'p2'), 'lleno', 'con otro permiso no se puede pisar una llamada ajena');
+  assert.equal(v.anotar(llamada(999), 'p2'), 'nuevo');
+  assert.equal(v.resumen().total, LLAMADAS_POR_PERMISO + 1);
 });

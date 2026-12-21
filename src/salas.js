@@ -83,7 +83,9 @@ export class Salas {
     creacionesPorHora = 30,
     reloj = Date.now,
     crearId = generarId,
-    crearToken = generarToken
+    crearToken = generarToken,
+    // Permiso para mandar las métricas de sus llamadas; null si no se usan.
+    permisoMetricas = null
   } = {}) {
     this.inactividadMs = inactividadMs;
     this.duracionMaximaMs = duracionMaximaMs;
@@ -94,6 +96,7 @@ export class Salas {
     this.reloj = reloj;
     this.crearId = crearId;
     this.crearToken = crearToken;
+    this.permisoMetricas = permisoMetricas;
   }
 
   // Estado que sobrevive a un reinicio del servidor (por ejemplo, al publicar
@@ -349,7 +352,8 @@ export class Salas {
         nombreMedico: sala.nombreMedico,
         nombrePaciente: sala.nombrePaciente,
         paciente: sala.paciente ? { id: sala.paciente.id, nombre: sala.paciente.nombre, sesion: sesionDe(sala.paciente.clave) } : null,
-        espera: this.#listaEspera(sala)
+        espera: this.#listaEspera(sala),
+        ...(this.permisoMetricas ? { metricas: this.permisoMetricas() } : {})
       });
       efectos.a(sala.paciente?.conexion, { tipo: 'medico_conectado' });
       for (const p of sala.espera.values()) efectos.a(p.conexion, { tipo: 'medico_conectado' });

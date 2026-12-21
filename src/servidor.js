@@ -9,7 +9,8 @@ import { Limitador } from './limitador.js';
 import { credencialesTurn } from './turn.js';
 import { crearRespaldo } from './respaldo.js';
 import { VentanaErrores } from './ventana-errores.js';
-import { VentanaLlamadas, validarResumen, lineaRegistro } from './metricas-llamadas.js';
+import { VentanaLlamadas, validarResumen, lineaRegistro, crearPermisos } from './metricas-llamadas.js';
+import { randomBytes } from 'node:crypto';
 
 const CARPETA_PUBLICA = fileURLToPath(new URL('../public/', import.meta.url));
 const ICE_POR_DEFECTO = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -89,12 +90,29 @@ export function crearServidor({
   confiarProxy = false,
   // Archivo donde se respaldan las salas para sobrevivir a un reinicio; sin él no se respaldan.
   archivoSalas = null,
+  // Firma los permisos de métricas; sin él se usa uno al azar que no sobrevive a un reinicio.
+  secretoMetricas = null,
   registrar = () => {}
 } = {}) {
-  const salas = new Salas(opcionesSalas);
+  const permisos = crearPermisos({ secreto: secretoMetricas || randomBytes(32) });
+  const salas = new Salas({ permisoMetricas: () => permisos.emitir(), ...opcionesSalas });
   const respaldo = archivoSalas ? crearRespaldo({ archivo: archivoSalas, salas, registrar }) : null;
   respaldo?.cargar();
   const inicio = Date.now();
+  // Un limitador por IP. Si hay demasiadas IP, primero se van las que ya
+  // recargaron todas sus fichas (nadie las usa); vaciar todo de golpe le
+  // devolvería el cupo entero a quien está abusando.
+  const limitadorDe = (mapa, ip, opciones) => {
+    let limitador = mapa.get(ip);
+    if (limitador) return limitador;
+    if (mapa.size >= 5000) {
+      for (const [clave, l] of mapa) if (l.lleno()) mapa.delete(clave);
+      while (mapa.size >= 5000) mapa.delete(mapa.keys().next().value);
+    }
+    limitador = new Limitador(opciones);
+    mapa.set(ip, limitador);
+    return limitador;
+  };
   const errores = { total: 0, porIp: new Map(), ultimaHora: new VentanaErrores() };
   const llamadas = { porIp: new Map(), ultimoDia: new VentanaLlamadas() };
   const app = express();
@@ -125,17 +143,15 @@ export function crearServidor({
   // si pasó por TURN, latencia y pérdida. Al registro va solo el final.
   app.post('/api/metricas-llamada', express.json({ limit: '2kb' }), (req, res) => {
     const ip = ipDe(req, confiarProxy);
-    let limitador = llamadas.porIp.get(ip);
-    if (!limitador) {
-      if (llamadas.porIp.size > 5000) llamadas.porIp.clear();
-      // Una llamada manda 2 por minuto; con margen para dos llamadas a la vez y reintentos.
-      limitador = new Limitador({ capacidad: 30, porSegundo: 6 / 60 });
-      llamadas.porIp.set(ip, limitador);
-    }
-    if (!limitador.permitir()) return res.status(429).end();
+    // Una llamada manda 2 por minuto; con margen para dos llamadas a la vez y reintentos.
+    if (!limitadorDe(llamadas.porIp, ip, { capacidad: 30, porSegundo: 6 / 60 }).permitir()) return res.status(429).end();
+    // Solo cuentan los resúmenes de un médico que entró a su sala: sin esto,
+    // cualquiera podría inventar llamadas y disparar el aviso de la vigilancia.
+    const permiso = permisos.verificar(req.body?.permiso);
+    if (!permiso) return res.status(403).end();
     const resumen = validarResumen(req.body);
     if (!resumen) return res.status(400).end();
-    llamadas.ultimoDia.anotar(resumen);
+    if (llamadas.ultimoDia.anotar(resumen, permiso) === 'lleno') return res.status(429).end();
     if (resumen.final) registrar(lineaRegistro(resumen));
     res.status(204).end();
   });
@@ -145,13 +161,7 @@ export function crearServidor({
   // ruta sin el # (donde va la clave del médico), nunca nombres ni contenido.
   app.post('/api/error-navegador', express.json({ limit: '4kb' }), (req, res) => {
     const ip = ipDe(req, confiarProxy);
-    let limitador = errores.porIp.get(ip);
-    if (!limitador) {
-      if (errores.porIp.size > 5000) errores.porIp.clear();
-      limitador = new Limitador({ capacidad: 10, porSegundo: 10 / 60 });
-      errores.porIp.set(ip, limitador);
-    }
-    if (!limitador.permitir()) return res.status(429).end();
+    if (!limitadorDe(errores.porIp, ip, { capacidad: 10, porSegundo: 10 / 60 }).permitir()) return res.status(429).end();
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     // Sin caracteres de control (saltos, ESC de colores, separadores Unicode): una línea por error.
     const corto = (v, n) => String(v ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').slice(0, n);

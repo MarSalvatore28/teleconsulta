@@ -3,9 +3,40 @@
 // cerrar; se guarda el último de cada id. Solo números, un id al azar y dos
 // palabras fijas: nada de nombres, salas ni IP.
 
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+
 const DIA_MS = 86_400_000;
+// Llamadas distintas que puede contar un mismo permiso.
+export const LLAMADAS_POR_PERMISO = 20;
 const RUTAS = new Set(['directa', 'turn', 'desconocida']);
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Permisos para mandar métricas. El servidor le da uno al médico cuando entra
+ * a su sala; vale 24 horas y no dice de qué sala es. Va firmado, así que sigue
+ * sirviendo después de cerrar la sala (el resumen final llega después).
+ */
+export function crearPermisos({ secreto, ahora = () => Date.now(), validezMs = DIA_MS }) {
+  const firmar = (texto) => createHmac('sha256', secreto).update(`metricas:${texto}`).digest('base64url');
+  return {
+    emitir() {
+      const texto = `${Math.floor((ahora() + validezMs) / 1000)}.${randomBytes(9).toString('base64url')}`;
+      return `${texto}.${firmar(texto)}`;
+    },
+    /** El identificador del permiso si es válido y no venció; si no, null. */
+    verificar(permiso) {
+      if (typeof permiso !== 'string' || permiso.length > 120) return null;
+      const partes = permiso.split('.');
+      if (partes.length !== 3) return null;
+      const [vence, id, firma] = partes;
+      if (!/^\d{1,12}$/.test(vence) || Number(vence) * 1000 < ahora()) return null;
+      const esperada = Buffer.from(firmar(`${vence}.${id}`));
+      const recibida = Buffer.from(firma);
+      if (recibida.length !== esperada.length || !timingSafeEqual(recibida, esperada)) return null;
+      return id;
+    }
+  };
+}
 
 /** Número entre min y max, o null; con «entero» se redondea. */
 function numero(valor, min, max, entero = false) {
@@ -84,18 +115,24 @@ export class VentanaLlamadas {
     this.#ahora = ahora;
   }
 
-  /** Guarda el resumen; si ya había uno de la misma llamada, lo reemplaza. Devuelve si era nuevo. */
-  anotar(resumen) {
+  /**
+   * Guarda el resumen; si ya había uno de la misma llamada, lo reemplaza.
+   * Devuelve 'nuevo', 'reemplazo' o 'lleno' (el permiso ya contó todas sus llamadas).
+   */
+  anotar(resumen, permiso = null) {
     this.#podar();
     const previo = this.#lista.findIndex((r) => r.id === resumen.id);
     if (previo >= 0) {
+      // Una llamada solo se actualiza con el mismo permiso que la empezó.
+      if (this.#lista[previo].permiso !== permiso) return 'lleno';
       // Se queda en su lugar (por la hora del primero) para que la poda siga en orden.
-      this.#lista[previo] = { en: this.#lista[previo].en, ...resumen };
-      return false;
+      this.#lista[previo] = { en: this.#lista[previo].en, permiso, ...resumen };
+      return 'reemplazo';
     }
+    if (permiso !== null && this.#lista.filter((r) => r.permiso === permiso).length >= LLAMADAS_POR_PERMISO) return 'lleno';
     if (this.#lista.length >= this.#maximo) this.#lista.shift();
-    this.#lista.push({ en: this.#ahora(), ...resumen });
-    return true;
+    this.#lista.push({ en: this.#ahora(), permiso, ...resumen });
+    return 'nuevo';
   }
 
   /** La suma de las últimas 24 horas, como la muestra /salud. */

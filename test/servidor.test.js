@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { crearServidor, leerIceServers, ipDe, origenPermitido } from '../src/servidor.js';
 import { VERSION_CONSENTIMIENTO } from '../src/mensajes.js';
+import { crearPermisos } from '../src/metricas-llamadas.js';
 
 let servidor;
 let base;
@@ -390,10 +391,17 @@ test('recibe errores del navegador, en una línea y con límite', async () => {
 
 test('recibe el resumen técnico de cada llamada y lo suma en /salud', async () => {
   const lineas = [];
-  const s = crearServidor({ registrar: (t) => lineas.push(t) });
+  const secreto = 'secreto-de-prueba-para-las-metricas';
+  const s = crearServidor({ registrar: (t) => lineas.push(t), secretoMetricas: secreto });
   const puerto = await s.escuchar(0, '127.0.0.1');
-  const mandar = (cuerpo) =>
+  try {
+  const permiso = crearPermisos({ secreto }).emitir();
+  const enviarCrudo = (cuerpo) =>
     fetch(`http://127.0.0.1:${puerto}/api/metricas-llamada`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const mandar = (cuerpo) => enviarCrudo({ permiso, ...cuerpo });
+  const id0 = '11111111-1111-4111-8111-111111111111';
+  assert.equal((await enviarCrudo({ id: id0, conecto: false, segundosIntentando: 50 })).status, 403, 'sin permiso no cuenta');
+  assert.equal((await enviarCrudo({ permiso: crearPermisos({ secreto: 'otro-secreto' }).emitir(), id: id0, conecto: false, segundosIntentando: 50 })).status, 403, 'un permiso firmado con otro secreto no sirve');
   const vacia = (await (await fetch(`http://127.0.0.1:${puerto}/salud`)).json()).llamadas24h;
   assert.equal(vacia.total, 0);
   assert.equal(vacia.latenciaMs, null);
@@ -420,5 +428,22 @@ test('recibe el resumen técnico de cada llamada y lo suma en /salud', async () 
   let limitado = false;
   for (let i = 0; i < 40; i++) if ((await mandar({ id, conecto: false, segundosIntentando: 20 })).status === 429) limitado = true;
   assert.ok(limitado, 'una ráfaga de resúmenes termina en 429');
-  await s.cerrar();
+  } finally {
+    await s.cerrar();
+  }
+});
+
+test('el médico recibe en la bienvenida el permiso para mandar métricas', async () => {
+  const inicio = new Cliente();
+  await inicio.abierto();
+  inicio.enviar({ tipo: 'crear', nombreMedico: 'Dra. Paula Andrade', nombrePaciente: 'Rosa Quimís' });
+  const { sala, token } = await inicio.esperar('creada');
+  inicio.ws.close();
+  const medico = new Cliente();
+  await medico.abierto();
+  medico.enviar({ tipo: 'entrar_medico', sala, token });
+  const bienvenida = await medico.esperar('bienvenida');
+  assert.match(bienvenida.metricas, /^\d+\.[\w-]+\.[\w-]+$/);
+  assert.equal(bienvenida.metricas.includes(sala), false, 'el permiso no dice de qué sala es');
+  medico.ws.close();
 });

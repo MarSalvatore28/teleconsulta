@@ -36,6 +36,8 @@ const estado = {
   llamada: null,
   // Resumen técnico de la llamada en curso; solo en el lado del médico.
   metricas: null,
+  // Permiso firmado que da el servidor al entrar, para que acepte esos resúmenes.
+  permisoMetricas: null,
   nombreMedico: '',
   nombrePaciente: '',
   nombreOtro: '',
@@ -183,12 +185,12 @@ window.addEventListener('beforeunload', (e) => {
 window.addEventListener('pagehide', () => enviarResumenLlamada());
 setInterval(() => {
   const parcial = estado.metricas?.parcial();
-  if (parcial) enviarMetricas(parcial);
+  if (parcial && estado.permisoMetricas) enviarMetricas({ ...parcial, permiso: estado.permisoMetricas });
 }, CADA_PARCIAL_MS);
 
 function enviarResumenLlamada() {
   const resumen = estado.metricas?.tomarParaEnviar();
-  if (resumen) enviarMetricas(resumen);
+  if (resumen && estado.permisoMetricas) enviarMetricas({ ...resumen, permiso: estado.permisoMetricas });
 }
 
 function terminarTodo() {
@@ -915,6 +917,7 @@ senal
 if (esMedico) {
   senal
     .en('bienvenida', (m) => {
+      estado.permisoMetricas = typeof m.metricas === 'string' ? m.metricas : null;
       estado.nombreMedico = m.nombreMedico;
       estado.nombrePaciente = m.nombrePaciente;
       // En el historial del inicio, con el enlace para volver si se cierra la pestaña.

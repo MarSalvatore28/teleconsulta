@@ -15,6 +15,9 @@ const { escuchar, cerrar } = crearServidor({
   // Respaldo de las salas para que publicar no corte las consultas. En el
   // servidor tiene que estar fuera de la carpeta de cada versión.
   archivoSalas: process.env.SALAS_ARCHIVO || null,
+  // Firma los permisos para mandar métricas de llamada. Sin él, uno al azar:
+  // al reiniciar, las llamadas en curso dejan de sumar hasta que el médico reconecte.
+  secretoMetricas: process.env.SECRETO_METRICAS || null,
   origenesExtra: (process.env.ORIGENES_PERMITIDOS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
   registrar: console.log
 });
