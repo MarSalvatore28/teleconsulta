@@ -446,4 +446,12 @@ test('el médico recibe en la bienvenida el permiso para mandar métricas', asyn
   assert.match(bienvenida.metricas, /^\d+\.[\w-]+\.[\w-]+$/);
   assert.equal(bienvenida.metricas.includes(sala), false, 'el permiso no dice de qué sala es');
   medico.ws.close();
+  await medico.cerrado;
+  // Al volver a entrar recibe el mismo identificador: el límite de llamadas es por sala.
+  const otraVez = new Cliente();
+  await otraVez.abierto();
+  otraVez.enviar({ tipo: 'entrar_medico', sala, token });
+  const segunda = await otraVez.esperar('bienvenida');
+  assert.equal(segunda.metricas.split('.')[1], bienvenida.metricas.split('.')[1]);
+  otraVez.ws.close();
 });

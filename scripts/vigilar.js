@@ -18,7 +18,8 @@ export const ETIQUETA_ERRORES = 'errores';
 // Errores de JavaScript en una hora a partir de los que se avisa; lo normal es 0.
 export const UMBRAL_ERRORES = 10;
 export const ETIQUETA_LLAMADAS = 'llamadas';
-// Llamadas que no conectaron en 24 horas: se avisa desde 3 y si son al menos la cuarta parte.
+// Llamadas que no conectaron en 24 horas: se avisa desde 3, si son al menos la cuarta
+// parte y si vienen de 2 consultas o más (una sola sala no basta para disparar el aviso).
 export const MINIMO_NO_CONECTARON = 3;
 export const PROPORCION_NO_CONECTARON = 0.25;
 
@@ -158,7 +159,7 @@ function textoCaida({ resultado, base, dueno, ahora, simulacro, enlace }) {
 
 function textoLlamadas({ l, dueno, ahora, enlace }) {
   return [
-    `@${dueno} en las últimas 24 horas **${l.noConectaron} de ${l.total} llamadas no lograron conectar** el video entre médico y paciente.`,
+    `@${dueno} en las últimas 24 horas **${l.noConectaron} de ${l.total} llamadas no lograron conectar** el video entre médico y paciente${l.consultasSinConectar ? `, en ${l.consultasSinConectar} consultas distintas` : ''}.`,
     '',
     `- **Desde:** ${horaEcuador(ahora)} (hora de Ecuador)`,
     `- **Las que sí conectaron:** ${l.conectaron}, ${l.porTurn} de ellas por el servidor TURN${l.segundosParaConectar === null ? '' : `, en ${l.segundosParaConectar} s (mediana)`}`,
@@ -263,7 +264,8 @@ export async function avisar({ resultado, certificado, gh, base, dueno, ahora = 
   if (Number.isFinite(l?.total) && Number.isFinite(l?.noConectaron)) {
     const aviso = await gh.abierto(ETIQUETA_LLAMADAS);
     const proporcion = l.total ? l.noConectaron / l.total : 0;
-    const abrir = l.noConectaron >= MINIMO_NO_CONECTARON && proporcion >= PROPORCION_NO_CONECTARON;
+    const consultas = l.consultasSinConectar ?? l.noConectaron;
+    const abrir = l.noConectaron >= MINIMO_NO_CONECTARON && proporcion >= PROPORCION_NO_CONECTARON && consultas >= 2;
     const cerrar = l.noConectaron < 2 || proporcion < 0.15;
     if (abrir && !aviso) {
       const titulo = 'Llamadas que no logran conectar';

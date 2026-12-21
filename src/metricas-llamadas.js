@@ -6,21 +6,24 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const DIA_MS = 86_400_000;
-// Llamadas distintas que puede contar un mismo permiso.
+// Llamadas distintas que puede contar una misma sala.
 export const LLAMADAS_POR_PERMISO = 20;
 const RUTAS = new Set(['directa', 'turn', 'desconocida']);
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Permisos para mandar métricas. El servidor le da uno al médico cuando entra
- * a su sala; vale 24 horas y no dice de qué sala es. Va firmado, así que sigue
- * sirviendo después de cerrar la sala (el resumen final llega después).
+ * a su sala; vale 24 horas. Va firmado, así que sigue sirviendo después de
+ * cerrar la sala (el resumen final llega después). Su identificador sale de la
+ * sala con HMAC: es el mismo cada vez que el médico vuelve a entrar (el límite
+ * de llamadas es por sala) y no deja saber de qué sala es.
  */
 export function crearPermisos({ secreto, ahora = () => Date.now(), validezMs = DIA_MS }) {
   const firmar = (texto) => createHmac('sha256', secreto).update(`metricas:${texto}`).digest('base64url');
   return {
-    emitir() {
-      const texto = `${Math.floor((ahora() + validezMs) / 1000)}.${randomBytes(9).toString('base64url')}`;
+    emitir(sala = randomBytes(9).toString('hex')) {
+      const id = createHmac('sha256', secreto).update(`sala:${sala}`).digest('base64url').slice(0, 16);
+      const texto = `${Math.floor((ahora() + validezMs) / 1000)}.${id}`;
       return `${texto}.${firmar(texto)}`;
     },
     /** El identificador del permiso si es válido y no venció; si no, null. */
@@ -144,6 +147,8 @@ export class VentanaLlamadas {
       total: todas.length,
       conectaron: conectaron.length,
       noConectaron: todas.length - conectaron.length,
+      // De cuántas consultas distintas (salas) vienen las que no conectaron.
+      consultasSinConectar: new Set(todas.filter((r) => !r.conecto).map((r) => r.permiso ?? r.id)).size,
       porTurn: conectaron.filter((r) => r.ruta === 'turn').length,
       conCortes: conectaron.filter((r) => r.cortes > 0).length,
       cortes: conectaron.reduce((s, r) => s + r.cortes, 0),

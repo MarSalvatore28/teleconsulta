@@ -129,7 +129,7 @@ test('métricas en el servidor: suma las últimas 24 horas', () => {
   v.anotar(llamada({ latenciaMs: 300, perdidaRecibida: 1 }));
   v.anotar(validarResumen({ id: id(), conecto: false, segundosIntentando: 60 }));
   assert.deepEqual(v.resumen(), {
-    total: 4, conectaron: 3, noConectaron: 1, porTurn: 1, conCortes: 1, cortes: 2, recuperadas: 1,
+    total: 4, conectaron: 3, noConectaron: 1, consultasSinConectar: 1, porTurn: 1, conCortes: 1, cortes: 2, recuperadas: 1,
     minutosConectados: 30, segundosParaConectar: 2, latenciaMs: 200, perdidaRecibida: 0, perdidaEnviada: 0
   });
   ahora.avanzar(3_600_000); // la primera cumple 24 horas
@@ -156,7 +156,12 @@ test('permisos de métricas: firmados, con vencimiento y sin la sala', () => {
   const p = permisos.emitir();
   const id = permisos.verificar(p);
   assert.ok(id, 'el recién emitido vale');
-  assert.equal(permisos.verificar(permisos.emitir()) === id, false, 'cada permiso es distinto');
+  assert.equal(permisos.verificar(permisos.emitir()) === id, false, 'sin sala, cada permiso es distinto');
+  const deSala = permisos.verificar(permisos.emitir('sala-a'));
+  ahora += 60_000;
+  assert.equal(permisos.verificar(permisos.emitir('sala-a')), deSala, 'la misma sala da el mismo identificador al volver a entrar');
+  assert.notEqual(permisos.verificar(permisos.emitir('sala-b')), deSala);
+  assert.equal(permisos.emitir('sala-a').includes('sala-a'), false, 'no dice de qué sala es');
   const [vence, nonce, firma] = p.split('.');
   assert.equal(permisos.verificar(`${Number(vence) + 999}.${nonce}.${firma}`), null, 'no se puede alargar');
   assert.equal(permisos.verificar(`${vence}.otro.${firma}`), null, 'no se puede cambiar');
@@ -175,4 +180,5 @@ test('permisos de métricas: cada uno cuenta pocas llamadas y no pisa las de otr
   assert.equal(v.anotar(llamada(0), 'p2'), 'lleno', 'con otro permiso no se puede pisar una llamada ajena');
   assert.equal(v.anotar(llamada(999), 'p2'), 'nuevo');
   assert.equal(v.resumen().total, LLAMADAS_POR_PERMISO + 1);
+  assert.equal(v.resumen().consultasSinConectar, 2, 'las que no conectaron vienen de dos salas');
 });

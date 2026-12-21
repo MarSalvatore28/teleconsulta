@@ -200,18 +200,20 @@ test('vigilancia: con la demo caída o un /salud viejo no mira los errores', asy
 
 test('vigilancia: avisa cuando varias llamadas no conectan y cierra cuando vuelven a conectar', async () => {
   const gh = githubFalso();
-  const conLlamadas = (l) => ({ caida: false, salud: { estado: 'ok', erroresUltimaHora: 0, llamadas24h: { conectaron: l.total - l.noConectaron, porTurn: 1, conCortes: 0, segundosParaConectar: 2.5, ...l } } });
+  const conLlamadas = (l) => ({ caida: false, salud: { estado: 'ok', erroresUltimaHora: 0, llamadas24h: { conectaron: l.total - l.noConectaron, consultasSinConectar: l.noConectaron, porTurn: 1, conCortes: 0, segundosParaConectar: 2.5, ...l } } });
 
   // 2 de 4: todavía no; 3 de 20: es poca proporción.
   await avisar({ resultado: conLlamadas({ total: 4, noConectaron: 2 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
   await avisar({ resultado: conLlamadas({ total: 20, noConectaron: 3 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  // 5 de 6, pero todas de una sola consulta: no alcanza (así nadie lo dispara con una sala).
+  await avisar({ resultado: conLlamadas({ total: 6, noConectaron: 5, consultasSinConectar: 1 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
   assert.equal(gh.issues.length, 0);
 
   await avisar({ resultado: conLlamadas({ total: 8, noConectaron: 3 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
   const [issue] = gh.issues;
   assert.equal(issue.title, 'Llamadas que no logran conectar');
   assert.deepEqual(issue.labels, ['llamadas']);
-  assert.match(issue.body, /^@dueno en las últimas 24 horas \*\*3 de 8 llamadas no lograron conectar\*\*/);
+  assert.match(issue.body, /^@dueno en las últimas 24 horas \*\*3 de 8 llamadas no lograron conectar\*\* el video entre médico y paciente, en 3 consultas distintas\./);
   assert.match(issue.body, /systemctl status coturn/);
   assert.match(issue.body, /5, 1 de ellas por el servidor TURN, en 2\.5 s \(mediana\)/);
 

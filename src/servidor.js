@@ -95,7 +95,7 @@ export function crearServidor({
   registrar = () => {}
 } = {}) {
   const permisos = crearPermisos({ secreto: secretoMetricas || randomBytes(32) });
-  const salas = new Salas({ permisoMetricas: () => permisos.emitir(), ...opcionesSalas });
+  const salas = new Salas({ permisoMetricas: (sala) => permisos.emitir(sala), ...opcionesSalas });
   const respaldo = archivoSalas ? crearRespaldo({ archivo: archivoSalas, salas, registrar }) : null;
   respaldo?.cargar();
   const inicio = Date.now();

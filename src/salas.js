@@ -353,7 +353,7 @@ export class Salas {
         nombrePaciente: sala.nombrePaciente,
         paciente: sala.paciente ? { id: sala.paciente.id, nombre: sala.paciente.nombre, sesion: sesionDe(sala.paciente.clave) } : null,
         espera: this.#listaEspera(sala),
-        ...(this.permisoMetricas ? { metricas: this.permisoMetricas() } : {})
+        ...(this.permisoMetricas ? { metricas: this.permisoMetricas(sala.id) } : {})
       });
       efectos.a(sala.paciente?.conexion, { tipo: 'medico_conectado' });
       for (const p of sala.espera.values()) efectos.a(p.conexion, { tipo: 'medico_conectado' });
