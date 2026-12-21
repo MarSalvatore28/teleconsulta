@@ -210,6 +210,7 @@ export class Llamada {
     let perdidos = 0;
     let recibidos = 0;
     let rttRemoto = null;
+    const perdidaEnviada = [];
     reporte.forEach((r) => {
       if (r.type === 'transport' && r.selectedCandidatePairId) par = reporte.get(r.selectedCandidatePairId);
       if (!par && r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') par = r;
@@ -217,8 +218,17 @@ export class Llamada {
         perdidos += r.packetsLost ?? 0;
         recibidos += r.packetsReceived ?? 0;
       }
-      if (r.type === 'remote-inbound-rtp' && typeof r.roundTripTime === 'number') rttRemoto = r.roundTripTime;
+      if (r.type === 'remote-inbound-rtp') {
+        if (typeof r.roundTripTime === 'number') rttRemoto = r.roundTripTime;
+        // Lo que el otro lado dejó de recibir de lo que mandamos (0 a 1, por informe RTCP).
+        if (typeof r.fractionLost === 'number') perdidaEnviada.push(r.fractionLost * 100);
+      }
     });
+
+    // Por dónde va la llamada: directa, o por el servidor TURN si alguno de los dos lados usa un candidato «relay».
+    const local = par && reporte.get(par.localCandidateId);
+    const remoto = par && reporte.get(par.remoteCandidateId);
+    const ruta = !local ? null : local.candidateType === 'relay' || remoto?.candidateType === 'relay' ? 'turn' : 'directa';
 
     const rttSeg = par?.currentRoundTripTime ?? rttRemoto;
     const rtt = typeof rttSeg === 'number' ? Math.round(rttSeg * 1000) : null;
@@ -231,7 +241,13 @@ export class Llamada {
     }
     this.#anterior = { perdidos, recibidos };
 
-    this.eventos.alCalidad?.({ nivel: clasificarCalidad(rtt, perdida), rtt, perdida: Math.round(perdida * 10) / 10 });
+    this.eventos.alCalidad?.({
+      nivel: clasificarCalidad(rtt, perdida),
+      rtt,
+      perdida: Math.round(perdida * 10) / 10,
+      perdidaEnviada: perdidaEnviada.length ? Math.round(Math.max(...perdidaEnviada) * 10) / 10 : null,
+      ruta
+    });
   }
 
   cerrar() {

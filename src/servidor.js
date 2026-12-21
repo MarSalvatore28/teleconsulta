@@ -9,6 +9,7 @@ import { Limitador } from './limitador.js';
 import { credencialesTurn } from './turn.js';
 import { crearRespaldo } from './respaldo.js';
 import { VentanaErrores } from './ventana-errores.js';
+import { VentanaLlamadas, validarResumen, lineaRegistro } from './metricas-llamadas.js';
 
 const CARPETA_PUBLICA = fileURLToPath(new URL('../public/', import.meta.url));
 const ICE_POR_DEFECTO = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -95,6 +96,7 @@ export function crearServidor({
   respaldo?.cargar();
   const inicio = Date.now();
   const errores = { total: 0, porIp: new Map(), ultimaHora: new VentanaErrores() };
+  const llamadas = { porIp: new Map(), ultimoDia: new VentanaLlamadas() };
   const app = express();
   app.disable('x-powered-by');
   app.use(cabecerasSeguras);
@@ -113,8 +115,29 @@ export function crearServidor({
       segundosActivo: Math.round((Date.now() - inicio) / 1000),
       erroresNavegador: errores.total,
       erroresUltimaHora: ultimaHora.errores,
-      equiposConErroresUltimaHora: ultimaHora.equipos
+      equiposConErroresUltimaHora: ultimaHora.equipos,
+      llamadas24h: llamadas.ultimoDia.resumen()
     });
+  });
+
+  // Resumen técnico de cada llamada, que manda el navegador del médico (uno
+  // parcial cada 30 s y el final al cerrarla): cuánto tardó en conectar, cortes,
+  // si pasó por TURN, latencia y pérdida. Al registro va solo el final.
+  app.post('/api/metricas-llamada', express.json({ limit: '2kb' }), (req, res) => {
+    const ip = ipDe(req, confiarProxy);
+    let limitador = llamadas.porIp.get(ip);
+    if (!limitador) {
+      if (llamadas.porIp.size > 5000) llamadas.porIp.clear();
+      // Una llamada manda 2 por minuto; con margen para dos llamadas a la vez y reintentos.
+      limitador = new Limitador({ capacidad: 30, porSegundo: 6 / 60 });
+      llamadas.porIp.set(ip, limitador);
+    }
+    if (!limitador.permitir()) return res.status(429).end();
+    const resumen = validarResumen(req.body);
+    if (!resumen) return res.status(400).end();
+    llamadas.ultimoDia.anotar(resumen);
+    if (resumen.final) registrar(lineaRegistro(resumen));
+    res.status(204).end();
   });
 
   // Errores de JavaScript de los navegadores, para enterarse de fallas que el

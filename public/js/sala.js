@@ -8,6 +8,7 @@ import * as Notas from './notas.js';
 import { prepararDocumentos, pintarLista, pintarBitacora, imprimir } from './panel-documentos.js';
 import { prepararDispositivos } from './dispositivos.js';
 import * as Historial from './historial.js';
+import { MetricasLlamada, enviarMetricas, CADA_PARCIAL_MS } from './metricas.js';
 
 const salaId = location.pathname.split('/').filter(Boolean).pop() ?? '';
 const tokenMedico = new URLSearchParams(location.hash.slice(1)).get('medico');
@@ -33,6 +34,8 @@ const estado = {
   microfono: true,
   camara: true,
   llamada: null,
+  // Resumen técnico de la llamada en curso; solo en el lado del médico.
+  metricas: null,
   nombreMedico: '',
   nombrePaciente: '',
   nombreOtro: '',
@@ -174,6 +177,19 @@ window.addEventListener('beforeunload', (e) => {
   e.preventDefault();
   e.returnValue = '';
 });
+
+// Si se cierra o recarga la página con la llamada abierta, el resumen sale igual.
+// El navegador puede perder ese último envío; por eso además va uno parcial cada 30 s.
+window.addEventListener('pagehide', () => enviarResumenLlamada());
+setInterval(() => {
+  const parcial = estado.metricas?.parcial();
+  if (parcial) enviarMetricas(parcial);
+}, CADA_PARCIAL_MS);
+
+function enviarResumenLlamada() {
+  const resumen = estado.metricas?.tomarParaEnviar();
+  if (resumen) enviarMetricas(resumen);
+}
 
 function terminarTodo() {
   estado.terminado = true;
@@ -355,6 +371,7 @@ function iniciarLlamada(educado, nombreOtro) {
   ponerEstadoLlamada('Conectando…');
   if (!esMedico) mostrarAvisoEscenario(`Conectando con ${nombreOtro}…`);
 
+  estado.metricas = esMedico ? new MetricasLlamada() : null;
   const llamada = new Llamada({
     iceServers: estado.iceServers,
     educado,
@@ -369,9 +386,18 @@ function iniciarLlamada(educado, nombreOtro) {
           reproducirRemoto(video);
         }
       },
-      alEstado: (e) => alCambiarConexion(e),
-      alCalidad: (c) => mostrarCalidad(c),
-      alReiniciar: () => ponerEstadoLlamada('Reconectando la llamada…'),
+      alEstado: (e) => {
+        estado.metricas?.estado(e);
+        alCambiarConexion(e);
+      },
+      alCalidad: (c) => {
+        estado.metricas?.calidad(c);
+        mostrarCalidad(c);
+      },
+      alReiniciar: () => {
+        estado.metricas?.reinicioIce();
+        ponerEstadoLlamada('Reconectando la llamada…');
+      },
       alAbrirCanal: () => {
         $('#chat-texto').disabled = false;
         $('#chat-enviar').disabled = false;
@@ -395,6 +421,8 @@ function iniciarLlamada(educado, nombreOtro) {
 }
 
 function cerrarLlamada() {
+  enviarResumenLlamada();
+  estado.metricas = null;
   estado.llamada?.cerrar();
   estado.llamada = null;
   $('#video-remoto').srcObject = null;

@@ -387,3 +387,38 @@ test('recibe errores del navegador, en una línea y con límite', async () => {
   assert.ok(grande.status === 413 || grande.status === 429);
   await s.cerrar();
 });
+
+test('recibe el resumen técnico de cada llamada y lo suma en /salud', async () => {
+  const lineas = [];
+  const s = crearServidor({ registrar: (t) => lineas.push(t) });
+  const puerto = await s.escuchar(0, '127.0.0.1');
+  const mandar = (cuerpo) =>
+    fetch(`http://127.0.0.1:${puerto}/api/metricas-llamada`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const vacia = (await (await fetch(`http://127.0.0.1:${puerto}/salud`)).json()).llamadas24h;
+  assert.equal(vacia.total, 0);
+  assert.equal(vacia.latenciaMs, null);
+
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const llamada = { id, conecto: true, segundosParaConectar: 3, cortes: 1, recuperadas: 1, ruta: 'turn', latenciaMs: 90, perdidaRecibida: 0.5, perdidaEnviada: 0.2, porcentajeDebil: 0, sala: 'secreta' };
+  assert.equal((await mandar({ ...llamada, final: false, segundosConectado: 30 })).status, 204);
+  assert.equal(lineas.length, 0, 'el parcial no va al registro');
+  assert.equal((await mandar({ ...llamada, final: true, segundosConectado: 900 })).status, 204);
+  assert.equal((await mandar({ id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', conecto: false, segundosIntentando: 50, reiniciosIce: 2 })).status, 204);
+  assert.equal((await mandar({ id, conecto: true })).status, 400, 'sin cuánto tardó en conectar no sirve');
+  assert.equal((await mandar({ id, conecto: true, segundosParaConectar: 1, ruta: '<script>' })).status, 400);
+  assert.equal((await mandar({ conecto: false, segundosIntentando: 50 })).status, 400, 'sin id no se acepta');
+
+  const l = (await (await fetch(`http://127.0.0.1:${puerto}/salud`)).json()).llamadas24h;
+  assert.equal(l.total, 2);
+  assert.equal(l.noConectaron, 1);
+  assert.equal(l.porTurn, 1);
+  assert.equal(l.minutosConectados, 15);
+  assert.equal(lineas.length, 2);
+  assert.match(lineas[0], /^Llamada · conectó en 3 s · 15 min · ruta turn/);
+  assert.equal(lineas.join(' ').includes('secreta'), false, 'el registro no guarda lo que sobra');
+
+  let limitado = false;
+  for (let i = 0; i < 40; i++) if ((await mandar({ id, conecto: false, segundosIntentando: 20 })).status === 429) limitado = true;
+  assert.ok(limitado, 'una ráfaga de resúmenes termina en 429');
+  await s.cerrar();
+});

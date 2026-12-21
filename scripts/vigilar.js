@@ -3,8 +3,8 @@
 // corre cada pocas horas; el aviso rápido sale del vigilante del VPS (ver README). Si la demo no responde abre un issue que
 // menciona al dueño del repositorio, y GitHub le avisa por correo; cuando vuelve
 // a responder comenta cuánto duró la caída y lo cierra. Lo mismo cuando suben
-// los errores de JavaScript en los navegadores y cuando al certificado HTTPS le
-// quedan pocos días.
+// los errores de JavaScript en los navegadores, cuando varias llamadas no logran
+// conectar y cuando al certificado HTTPS le quedan pocos días.
 import tls from 'node:tls';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -17,6 +17,10 @@ export const ETIQUETA_CERTIFICADO = 'certificado';
 export const ETIQUETA_ERRORES = 'errores';
 // Errores de JavaScript en una hora a partir de los que se avisa; lo normal es 0.
 export const UMBRAL_ERRORES = 10;
+export const ETIQUETA_LLAMADAS = 'llamadas';
+// Llamadas que no conectaron en 24 horas: se avisa desde 3 y si son al menos la cuarta parte.
+export const MINIMO_NO_CONECTARON = 3;
+export const PROPORCION_NO_CONECTARON = 0.25;
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const minuscula = (t) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -152,6 +156,22 @@ function textoCaida({ resultado, base, dueno, ahora, simulacro, enlace }) {
   ].join('\n');
 }
 
+function textoLlamadas({ l, dueno, ahora, enlace }) {
+  return [
+    `@${dueno} en las últimas 24 horas **${l.noConectaron} de ${l.total} llamadas no lograron conectar** el video entre médico y paciente.`,
+    '',
+    `- **Desde:** ${horaEcuador(ahora)} (hora de Ecuador)`,
+    `- **Las que sí conectaron:** ${l.conectaron}, ${l.porTurn} de ellas por el servidor TURN${l.segundosParaConectar === null ? '' : `, en ${l.segundosParaConectar} s (mediana)`}`,
+    '',
+    '**Qué revisar**',
+    '1. El TURN, que es lo que salva las redes que no dejan la conexión directa: `/config` tiene que traer direcciones `turn:`, y en el servidor `systemctl status coturn`.',
+    '2. Cuáles fueron: `pm2 logs teleconsulta --lines 1000 --nostream | grep "Llamada que no conectó"`. Cada línea dice cuánto tiempo se intentó y cuántas veces se reinició ICE.',
+    '3. Si empezó justo después de publicar: `./revertir.sh teleconsulta` en `/opt/autoalojado` vuelve a la versión anterior.',
+    '',
+    `Este issue se cierra solo cuando bajan a menos de 2, o a menos del 15 % de las llamadas del día.${enlace ? ` [Revisión que lo detectó](${enlace})` : ''}`
+  ].join('\n');
+}
+
 function textoErrores({ n, equipos, umbral, cierre, dueno, ahora, enlace }) {
   const deEquipos = equipos === 1 ? 'todos desde **un solo equipo**' : `desde **${equipos} equipos** distintos`;
   return [
@@ -238,6 +258,27 @@ export async function avisar({ resultado, certificado, gh, base, dueno, ahora = 
     }
   }
 
+  // Llamadas que no conectaron, con lo que contó /salud de las últimas 24 horas.
+  const l = salud?.llamadas24h;
+  if (Number.isFinite(l?.total) && Number.isFinite(l?.noConectaron)) {
+    const aviso = await gh.abierto(ETIQUETA_LLAMADAS);
+    const proporcion = l.total ? l.noConectaron / l.total : 0;
+    const abrir = l.noConectaron >= MINIMO_NO_CONECTARON && proporcion >= PROPORCION_NO_CONECTARON;
+    const cerrar = l.noConectaron < 2 || proporcion < 0.15;
+    if (abrir && !aviso) {
+      const titulo = 'Llamadas que no logran conectar';
+      const nuevo = await gh.crear(titulo, textoLlamadas({ l, dueno, ahora, enlace }), ETIQUETA_LLAMADAS);
+      hecho.push(`abrió el issue #${nuevo.number}: ${titulo} (${l.noConectaron} de ${l.total})`);
+    } else if (aviso && cerrar) {
+      await gh.comentar(aviso.number,
+        `Las llamadas vuelven a conectar: ${l.noConectaron} de ${l.total} no conectaron en las últimas 24 horas (${horaEcuador(ahora)}, hora de Ecuador).`);
+      await gh.cerrar(aviso.number);
+      hecho.push(`cerró el issue #${aviso.number}: las llamadas vuelven a conectar`);
+    } else if (aviso) {
+      hecho.push(`siguen fallando llamadas (${l.noConectaron} de ${l.total}); el issue #${aviso.number} ya está abierto`);
+    }
+  }
+
   return hecho;
 }
 
@@ -266,6 +307,9 @@ async function principal() {
     Number.isFinite(resultado.salud?.erroresUltimaHora)
       ? `Errores en los navegadores: ${resultado.salud.erroresUltimaHora} en la última hora (se avisa desde ${umbralErrores})`
       : 'Errores en los navegadores: no se revisaron',
+    resultado.salud?.llamadas24h
+      ? `Llamadas en 24 h: ${resultado.salud.llamadas24h.total} (no conectaron ${resultado.salud.llamadas24h.noConectaron}, por TURN ${resultado.salud.llamadas24h.porTurn}, con cortes ${resultado.salud.llamadas24h.conCortes})`
+      : 'Llamadas: no se revisaron',
     ...hecho
   ];
   console.log(lineas.join('\n'));

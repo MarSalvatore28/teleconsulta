@@ -197,3 +197,29 @@ test('vigilancia: con la demo caída o un /salud viejo no mira los errores', asy
   assert.equal(gh.issues.find((i) => i.number === 3).state, 'open', 'sin datos no se cierra ni se abre otro');
   assert.equal(gh.issues.filter((i) => i.labels.includes('errores')).length, 1);
 });
+
+test('vigilancia: avisa cuando varias llamadas no conectan y cierra cuando vuelven a conectar', async () => {
+  const gh = githubFalso();
+  const conLlamadas = (l) => ({ caida: false, salud: { estado: 'ok', erroresUltimaHora: 0, llamadas24h: { conectaron: l.total - l.noConectaron, porTurn: 1, conCortes: 0, segundosParaConectar: 2.5, ...l } } });
+
+  // 2 de 4: todavía no; 3 de 20: es poca proporción.
+  await avisar({ resultado: conLlamadas({ total: 4, noConectaron: 2 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  await avisar({ resultado: conLlamadas({ total: 20, noConectaron: 3 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(gh.issues.length, 0);
+
+  await avisar({ resultado: conLlamadas({ total: 8, noConectaron: 3 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  const [issue] = gh.issues;
+  assert.equal(issue.title, 'Llamadas que no logran conectar');
+  assert.deepEqual(issue.labels, ['llamadas']);
+  assert.match(issue.body, /^@dueno en las últimas 24 horas \*\*3 de 8 llamadas no lograron conectar\*\*/);
+  assert.match(issue.body, /systemctl status coturn/);
+  assert.match(issue.body, /5, 1 de ellas por el servidor TURN, en 2\.5 s \(mediana\)/);
+
+  // 2 de 12 (17 %): sigue abierto, no abre y cierra en el borde.
+  await avisar({ resultado: conLlamadas({ total: 12, noConectaron: 2 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(issue.state, 'open');
+
+  await avisar({ resultado: conLlamadas({ total: 12, noConectaron: 1 }), certificado: null, gh, base: BASE, dueno: 'dueno' });
+  assert.equal(issue.state, 'closed');
+  assert.match(issue.comentarios[0], /^Las llamadas vuelven a conectar: 1 de 12/);
+});

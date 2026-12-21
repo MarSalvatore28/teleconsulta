@@ -128,6 +128,7 @@ public/              páginas, estilos y JavaScript del navegador
   js/historial.js    historial de consultas del médico y respaldo .json
   js/inicio.js       página de inicio: crear consulta, historial y panel de detalle
   js/errores.js      envía al servidor los errores de JavaScript de la página
+  js/metricas.js     resumen técnico de cada llamada (lo manda el médico al cerrarla)
   js/app.js          registra el service worker y ofrece instalar la app
 src/salas.js         salas, sala de espera y permisos (sin dependencias)
 src/mensajes.js      validación de los mensajes del WebSocket
@@ -135,6 +136,7 @@ src/limitador.js     límite de mensajes por conexión
 src/servidor.js      Express, WebSocket y rutas /config, /salud y /api/error-navegador
 src/respaldo.js      respaldo de las salas en disco para sobrevivir a un reinicio
 src/ventana-errores.js  errores del navegador de la última hora, para /salud
+src/metricas-llamadas.js  resumen técnico de cada llamada y su suma de 24 horas
 src/turn.js          credenciales temporales para un TURN propio (coturn)
 scripts/vigilar.js   vigila la demo desde GitHub Actions y avisa con un issue si se cae
 test/                pruebas unitarias y de integración
@@ -165,6 +167,8 @@ El navegador solo deja usar la cámara en `https://` o en `localhost`. Para prob
 
 `GET /salud` devuelve el estado del servidor, el número de salas y conexiones y cuántos errores reportaron los navegadores, en total y en la última hora (con cuántos equipos distintos), para monitoreo. Solo números: ni los mensajes ni las IP salen del servidor. Los errores de JavaScript de las páginas llegan a `POST /api/error-navegador` y quedan en el registro del servidor en una línea, sin la clave del médico ni datos de la consulta.
 
+**Calidad de las llamadas.** Durante cada llamada, el navegador del médico manda a `POST /api/metricas-llamada` un resumen técnico parcial cada 30 segundos y el final al cerrarla o al salir de la página. El servidor se queda con el último de cada llamada, porque con el service worker activo Chromium pierde el envío que sale mientras se cierra la pestaña. El resumen dice cuánto tardó en conectar o si no conectó, cortes y cuántos se recuperaron, reinicios de ICE, si pasó por TURN, latencia mediana, pérdida recibida y enviada, y qué parte del tiempo la calidad fue débil. Sin nombres, sin el código de la sala y sin nada de lo que se dijo. El resumen final queda en una línea del registro (`grep "Llamada"`; si el médico cerró la pestaña sin terminar, puede faltar), y `/salud` muestra la suma de las últimas 24 horas en `llamadas24h`, que sí incluye esas llamadas. Si el médico recarga la página en plena llamada, cuenta como dos.
+
 ### Alertas si se cae
 
 El workflow `Vigilancia` (`.github/workflows/vigilancia.yml`) revisa la demo desde fuera del VPS: que `/salud` diga «ok» y que cargue la página de inicio. Antes de dar la alarma lo intenta tres veces con 20 segundos entre una y otra, así que un reinicio por una publicación no despierta a nadie.
@@ -172,6 +176,7 @@ El workflow `Vigilancia` (`.github/workflows/vigilancia.yml`) revisa la demo des
 - **Si no responde**, abre un issue con la etiqueta `caida` que menciona al dueño del repositorio. GitHub lo avisa por correo (hace falta tener activado el correo para las menciones en la configuración de notificaciones). Trae qué falló, desde cuándo y qué revisar en el servidor.
 - **Cuando vuelve**, comenta la hora y cuánto duró la caída, y cierra el issue. Mientras siga caída no repite el aviso.
 - **Si suben los errores de los navegadores** (10 o más de JavaScript en la última hora), abre un issue con la etiqueta `errores`. Dice cuántos son y desde cuántos equipos, y trae el comando para verlos en el registro del servidor. Lo cierra cuando bajan a menos de 5 en una hora. El umbral se cambia con la variable del repositorio `UMBRAL_ERRORES`.
+- **Si varias llamadas no logran conectar** (3 o más en 24 horas, y al menos la cuarta parte), abre un issue con la etiqueta `llamadas` que apunta a revisar el TURN. Lo cierra cuando bajan a menos de 2 o del 15 %.
 - **El certificado HTTPS**: si le quedan menos de 14 días, abre un issue con la etiqueta `certificado`; lo cierra cuando se renueva.
 - **Para probar que el aviso llega**: Actions → Vigilancia → Run workflow → marcar «simulacro». Abre un issue de prueba sin tocar la demo, y la siguiente revisión normal lo cierra.
 
